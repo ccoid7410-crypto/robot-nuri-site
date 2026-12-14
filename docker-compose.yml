@@ -3,5 +3,5 @@ services:
     build: .
     container_name: robot-nuri-booth
     ports:
-      - "8080:80"
+      - "${APP_PORT:-8090}:80"
     restart: unless-stopped

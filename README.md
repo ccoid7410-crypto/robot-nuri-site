@@ -8,12 +8,14 @@
 ```bash
 docker compose up -d --build
 ```
-실행 후 브라우저에서 `http://localhost:8080` 으로 접속합니다.
+실행 후 브라우저에서 `http://localhost:8090` 으로 접속합니다.
+
+> 다른 포트를 쓰고 싶다면: `APP_PORT=18080 docker compose up -d --build`
 
 ### Docker CLI 직접 사용
 ```bash
 docker build -t robot-nuri-booth .
-docker run -d -p 8080:80 --name robot-nuri-booth robot-nuri-booth
+docker run -d -p 8090:80 --name robot-nuri-booth robot-nuri-booth
 ```
 
 ## GitHub 업로드 방법
