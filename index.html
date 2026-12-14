@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>로봇누리 부스 체험 신청</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="page-wrap">
+    <header class="sheet-header">
+      <div class="header-top">
+        <span class="booth-tag">ROBOT NURI · BOOTH</span>
+        <span class="status-pill" id="overall-status">접수 중</span>
+      </div>
+      <h1>로봇누리 부스 체험 신청서</h1>
+      <p class="subtitle">
+        원하는 시간대를 고른 뒤, 1명(개인) 또는 2명(페어)으로 신청해 주세요.
+      </p>
+
+      <dl class="meta-grid">
+        <div class="meta-item">
+          <dt>운영 부스</dt>
+          <dd>로봇누리</dd>
+        </div>
+        <div class="meta-item">
+          <dt>체험 형태</dt>
+          <dd>1인 개인 / 2인 페어</dd>
+        </div>
+        <div class="meta-item">
+          <dt>회차당 정원</dt>
+          <dd>최대 3팀</dd>
+        </div>
+        <div class="meta-item">
+          <dt>소요 시간</dt>
+          <dd>약 25분</dd>
+        </div>
+      </dl>
+    </header>
+
+    <main id="application-view">
+      <form id="booth-form" novalidate>
+        <!-- 01. 시간대 선택 -->
+        <section class="form-section" aria-labelledby="sec-time">
+          <div class="section-head">
+            <span class="step-num">01</span>
+            <div>
+              <h2 id="sec-time">시간대 선택</h2>
+              <p class="section-desc">참여 가능한 시간대를 하나 선택하세요.</p>
+            </div>
+          </div>
+
+          <div class="slot-grid" id="slot-grid" role="radiogroup" aria-label="체험 시간대">
+            <!-- JS로 렌더링 -->
+          </div>
+          <p class="field-error" id="slot-error" aria-live="polite"></p>
+        </section>
+
+        <!-- 02. 인원 선택 (1명 / 2명 페어) -->
+        <section class="form-section" aria-labelledby="sec-mode">
+          <div class="section-head">
+            <span class="step-num">02</span>
+            <div>
+              <h2 id="sec-mode">신청 인원</h2>
+              <p class="section-desc">혼자 신청하거나 2명이 페어로 함께 신청할 수 있습니다.</p>
+            </div>
+          </div>
+
+          <div class="mode-grid" role="radiogroup" aria-label="신청 인원 선택">
+            <label class="mode-card" for="mode-single">
+              <input type="radio" name="partyMode" id="mode-single" value="single" checked />
+              <div class="mode-body">
+                <div class="mode-title">
+                  <span>1명 · 개인 신청</span>
+                  <span class="mode-badge">1인</span>
+                </div>
+                <p class="mode-desc">혼자서 부스 체험에 참여합니다.</p>
+              </div>
+            </label>
+
+            <label class="mode-card" for="mode-pair">
+              <input type="radio" name="partyMode" id="mode-pair" value="pair" />
+              <div class="mode-body">
+                <div class="mode-title">
+                  <span>2명 · 페어 신청</span>
+                  <span class="mode-badge">2인 1팀</span>
+                </div>
+                <p class="mode-desc">두 명이 한 팀(페어)으로 함께 체험합니다.</p>
+              </div>
+            </label>
+          </div>
+        </section>
+
+        <!-- 03. 학번 및 이름 입력 -->
+        <section class="form-section" aria-labelledby="sec-info">
+          <div class="section-head">
+            <span class="step-num">03</span>
+            <div>
+              <h2 id="sec-info">참가자 정보</h2>
+              <p class="section-desc" id="info-desc">학번과 이름을 정확히 입력해 주세요.</p>
+            </div>
+          </div>
+
+          <div class="participant-stack">
+            <!-- 참가자 1 -->
+            <fieldset class="participant-box">
+              <legend id="p1-legend">참가자 정보</legend>
+              <div class="input-row">
+                <div class="field">
+                  <label for="p1-id">학번</label>
+                  <input
+                    type="text"
+                    id="p1-id"
+                    name="p1Id"
+                    inputmode="numeric"
+                    placeholder="예: 20301"
+                    maxlength="12"
+                    autocomplete="off"
+                    required
+                  />
+                </div>
+                <div class="field">
+                  <label for="p1-name">이름</label>
+                  <input
+                    type="text"
+                    id="p1-name"
+                    name="p1Name"
+                    placeholder="예: 김누리"
+                    maxlength="20"
+                    autocomplete="off"
+                    required
+                  />
+                </div>
+              </div>
+            </fieldset>
+
+            <!-- 참가자 2 (페어 선택 시 표시) -->
+            <fieldset class="participant-box is-hidden" id="p2-box" disabled>
+              <legend>페어 동반자 (참가자 2)</legend>
+              <div class="input-row">
+                <div class="field">
+                  <label for="p2-id">학번</label>
+                  <input
+                    type="text"
+                    id="p2-id"
+                    name="p2Id"
+                    inputmode="numeric"
+                    placeholder="예: 20302"
+                    maxlength="12"
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="field">
+                  <label for="p2-name">이름</label>
+                  <input
+                    type="text"
+                    id="p2-name"
+                    name="p2Name"
+                    placeholder="예: 이로봇"
+                    maxlength="20"
+                    autocomplete="off"
+                  />
+                </div>
+              </div>
+            </fieldset>
+          </div>
+          <p class="field-error" id="form-error" aria-live="polite"></p>
+        </section>
+
+        <!-- 제출 영역 -->
+        <div class="submit-bar">
+          <div class="selection-summary" id="selection-summary">
+            시간대를 선택해 주세요.
+          </div>
+          <button type="submit" class="btn-primary" id="submit-btn">
+            신청 완료하기
+          </button>
+        </div>
+      </form>
+    </main>
+
+    <!-- 접수 완료 확인증 -->
+    <section id="receipt-view" class="receipt-card is-hidden" aria-live="polite">
+      <div class="receipt-head">
+        <div>
+          <span class="receipt-kicker">접수 완료</span>
+          <h2>로봇누리 체험 접수증</h2>
+        </div>
+        <span class="ticket-no" id="receipt-ticket">#RN-001</span>
+      </div>
+
+      <div class="receipt-divider" aria-hidden="true"></div>
+
+      <dl class="receipt-details" id="receipt-details">
+        <!-- JS로 렌더링 -->
+      </dl>
+
+      <div class="receipt-note">
+        체험 시작 5분 전까지 로봇누리 부스 앞으로 모여주세요.
+      </div>
+
+      <div class="receipt-actions">
+        <button type="button" class="btn-secondary" id="new-apply-btn">
+          다른 시간대 추가 신청
+        </button>
+        <button type="button" class="btn-danger-outline" id="cancel-this-btn">
+          방금 신청 취소
+        </button>
+      </div>
+    </section>
+
+    <footer class="sheet-footer">
+      <span>로봇누리 부스 운영팀</span>
+      <button type="button" class="link-btn" id="open-admin-btn">
+        운영자 명단 확인 (<span id="total-count">0</span>)
+      </button>
+    </footer>
+  </div>
+
+  <!-- 운영자용 신청 명단 모달 -->
+  <dialog id="admin-dialog" class="admin-dialog">
+    <div class="dialog-header">
+      <div>
+        <h3>신청자 명단 관리</h3>
+        <p class="dialog-sub">현재 브라우저에 저장된 신청 내역입니다.</p>
+      </div>
+      <button type="button" class="icon-close" id="close-admin-btn" aria-label="닫기">✕</button>
+    </div>
+
+    <div class="dialog-toolbar">
+      <select id="admin-filter" aria-label="시간대 필터">
+        <option value="all">전체 시간대</option>
+      </select>
+      <div class="toolbar-actions">
+        <button type="button" class="btn-small" id="export-csv-btn">CSV 내보내기</button>
+        <button type="button" class="btn-small btn-danger-outline" id="reset-all-btn">전체 초기화</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>접수번호</th>
+            <th>시간대</th>
+            <th>구분</th>
+            <th>참가자 1</th>
+            <th>참가자 2</th>
+            <th>관리</th>
+          </tr>
+        </thead>
+        <tbody id="admin-tbody">
+          <!-- JS로 렌더링 -->
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <script src="./app.js"></script>
+</body>
+</html>
