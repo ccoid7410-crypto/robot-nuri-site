@@ -358,6 +358,23 @@ def api_create_registration(payload: RegistrationIn):
     return {"entry": entry, "cancelToken": cancel_token}
 
 
+@app.get("/api/registrations/{entry_id}")
+def api_get_own_registration(
+    entry_id: str,
+    x_cancel_token: Optional[str] = Header(default=None),
+):
+    """기기에 저장된 (id, 토큰)으로 내 접수증을 다시 불러온다."""
+    if not x_cancel_token:
+        raise HTTPException(status_code=401, detail="조회 권한이 없습니다.")
+    with db_lock:
+        row = conn.execute("SELECT * FROM registrations WHERE id = ?", (entry_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="신청 내역을 찾을 수 없습니다.")
+        if not secrets.compare_digest(row["cancel_token"], x_cancel_token):
+            raise HTTPException(status_code=403, detail="조회 권한이 없습니다.")
+        return {"entry": row_to_entry(row)}
+
+
 @app.delete("/api/registrations/{entry_id}")
 def api_cancel_own_registration(
     entry_id: str,

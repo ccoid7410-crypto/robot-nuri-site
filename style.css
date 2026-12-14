@@ -918,6 +918,29 @@ body {
   display: none !important;
 }
 
+/* 이 기기에서 신청한 내역 */
+.my-regs {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.my-regs-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.my-regs-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 @media (max-width: 600px) {
   .meta-grid,
   .admin-slot-grid {

@@ -50,6 +50,81 @@
   const boardMeta = document.getElementById("board-meta");
   const boardSearch = document.getElementById("board-search");
   const boardSlotsList = document.getElementById("board-slots-list");
+  const myRegsBox = document.getElementById("my-regs");
+
+  // 이 기기에서 한 신청(id + 조회/취소 토큰)을 저장해 두고, 다시 들어오면 접수증을 복원한다.
+  // 실제 신청 데이터는 서버 DB에 있고, 기기에는 "내 접수증 열쇠"만 남긴다.
+  const MY_REGS_KEY = "robotNuriMyRegs_v1";
+
+  function loadMyRegs() {
+    try {
+      const list = JSON.parse(localStorage.getItem(MY_REGS_KEY) || "[]");
+      return Array.isArray(list) ? list.filter((x) => x && x.id && x.cancelToken) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveMyRegs(list) {
+    try {
+      localStorage.setItem(MY_REGS_KEY, JSON.stringify(list));
+    } catch {
+      // 저장 불가(사생활 보호 모드 등)면 조용히 무시
+    }
+  }
+
+  function rememberReg(entry, cancelToken) {
+    const list = loadMyRegs().filter((x) => x.id !== entry.id);
+    list.push({ id: entry.id, cancelToken, ticketNo: entry.ticketNo, slotId: entry.slotId });
+    saveMyRegs(list);
+  }
+
+  function forgetReg(id) {
+    saveMyRegs(loadMyRegs().filter((x) => x.id !== id));
+  }
+
+  function renderMyRegs() {
+    const list = loadMyRegs();
+    const closed = serverState && serverState.settings && serverState.settings.isClosed;
+    const visible = list.length > 0 && !closed && receiptView.classList.contains("is-hidden");
+    myRegsBox.classList.toggle("is-hidden", !visible);
+    if (!visible) return;
+
+    myRegsBox.innerHTML = `
+      <span class="my-regs-title">이 기기에서 신청한 내역</span>
+      <div class="my-regs-list">
+        ${list
+          .map((r) => {
+            const slot = getSlotById(r.slotId);
+            return `<button type="button" class="btn-small" data-my-reg="${escapeHtml(r.id)}">
+              ${escapeHtml(r.ticketNo || "")}${slot ? ` · ${escapeHtml(slot.label)}` : ""} 접수증 보기
+            </button>`;
+          })
+          .join("")}
+      </div>
+    `;
+  }
+
+  async function openSavedReceipt(id, { silent = false } = {}) {
+    const cred = loadMyRegs().find((x) => x.id === id);
+    if (!cred) return;
+    try {
+      const res = await apiFetch(`/api/registrations/${encodeURIComponent(id)}`, {
+        headers: { "X-Cancel-Token": cred.cancelToken },
+      });
+      lastCreated = { id: cred.id, cancelToken: cred.cancelToken };
+      showReceipt(res.entry);
+    } catch (err) {
+      if (err.status === 404 || err.status === 403) {
+        // 관리자가 삭제했거나 DB가 초기화된 신청
+        forgetReg(id);
+        renderMyRegs();
+        if (!silent) alert("이 신청 내역은 더 이상 존재하지 않아 기기에서 지웠습니다.");
+      } else if (!silent) {
+        alert(err.message);
+      }
+    }
+  }
 
   function getPartyMode() {
     const checked = document.querySelector('input[name="partyMode"]:checked');
@@ -217,8 +292,12 @@
       </div>
     `;
 
+    const closed = serverState && serverState.settings && serverState.settings.isClosed;
+    cancelThisBtn.classList.toggle("is-hidden", Boolean(closed));
+
     applicationView.classList.add("is-hidden");
     receiptView.classList.remove("is-hidden");
+    renderMyRegs();
   }
 
   async function resetToForm() {
@@ -314,6 +393,7 @@
       renderSlots();
       updateSummary();
     }
+    renderMyRegs();
   }
 
   async function fetchAndRenderState(silent = false) {
@@ -357,6 +437,7 @@
         }),
       });
       lastCreated = { id: res.entry.id, cancelToken: res.cancelToken };
+      rememberReg(res.entry, res.cancelToken);
       await fetchAndRenderState();
       showReceipt(res.entry);
     } catch (err) {
@@ -377,6 +458,7 @@
         method: "DELETE",
         headers: { "X-Cancel-Token": lastCreated.cancelToken },
       });
+      forgetReg(lastCreated.id);
       lastCreated = null;
       await resetToForm();
     } catch (err) {
@@ -386,8 +468,20 @@
 
   boardSearch.addEventListener("input", renderAssignmentBoard);
 
+  myRegsBox.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-my-reg]");
+    if (btn) openSavedReceipt(btn.dataset.myReg);
+  });
+
   syncPartyModeUI();
-  fetchAndRenderState();
+  fetchAndRenderState().then(() => {
+    // 이 기기에 신청 기록이 있으면 가장 최근 접수증으로 바로 이동
+    const mine = loadMyRegs();
+    const closed = serverState && serverState.settings && serverState.settings.isClosed;
+    if (mine.length > 0 && !closed) {
+      openSavedReceipt(mine[mine.length - 1].id, { silent: true });
+    }
+  });
 
   // 다른 사람이 신청한 인원 수 / 마감 상태를 주기적으로 반영
   setInterval(() => {
