@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>로봇누리 부스 관리자</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="page-wrap admin-wrap">
+    <header class="sheet-header">
+      <div class="header-top">
+        <span class="booth-tag">ROBOT NURI · ADMIN</span>
+        <a class="btn-small" href="./index.html">← 신청 페이지로</a>
+      </div>
+      <h1>로봇누리 부스 관리자 페이지</h1>
+      <p class="subtitle">
+        시간대별 신청 현황을 확인하고 현장 체크인 및 명단 관리를 할 수 있습니다.
+      </p>
+
+      <dl class="meta-grid" id="admin-stats">
+        <div class="meta-item">
+          <dt>총 신청 팀</dt>
+          <dd id="stat-teams">0팀</dd>
+        </div>
+        <div class="meta-item">
+          <dt>총 참가 인원</dt>
+          <dd id="stat-people">0명</dd>
+        </div>
+        <div class="meta-item">
+          <dt>체크인 완료</dt>
+          <dd id="stat-checked">0팀</dd>
+        </div>
+        <div class="meta-item">
+          <dt>잔여 자리</dt>
+          <dd id="stat-remaining">0팀</dd>
+        </div>
+      </dl>
+    </header>
+
+    <!-- 시간대별 현황 및 빠른 필터 -->
+    <section class="form-section" aria-labelledby="sec-overview">
+      <div class="admin-sec-head">
+        <div>
+          <h2 id="sec-overview">시간대별 현황</h2>
+          <p class="section-desc">회차를 클릭하면 해당 시간대 신청자만 필터링됩니다.</p>
+        </div>
+        <button type="button" class="btn-small" id="clear-slot-filter-btn">전체 회차 보기</button>
+      </div>
+
+      <div class="admin-slot-grid" id="admin-slot-grid">
+        <!-- JS로 렌더링 -->
+      </div>
+    </section>
+
+    <!-- 신청자 명단 테이블 -->
+    <section class="form-section" aria-labelledby="sec-list">
+      <div class="admin-sec-head">
+        <div>
+          <h2 id="sec-list">신청자 명단</h2>
+          <p class="section-desc" id="list-count-desc">전체 0건</p>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" class="btn-small" id="export-csv-btn">CSV 내보내기</button>
+          <button type="button" class="btn-small btn-danger-outline" id="reset-all-btn">전체 초기화</button>
+        </div>
+      </div>
+
+      <div class="admin-controls">
+        <input
+          type="search"
+          id="search-input"
+          class="admin-search"
+          placeholder="학번 또는 이름으로 검색"
+          aria-label="학번 또는 이름 검색"
+        />
+        <select id="slot-filter" aria-label="시간대 필터">
+          <option value="all">전체 시간대</option>
+        </select>
+        <select id="mode-filter" aria-label="신청 구분 필터">
+          <option value="all">전체 구분</option>
+          <option value="single">1인 개인</option>
+          <option value="pair">2인 페어</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>접수번호</th>
+              <th>시간대</th>
+              <th>구분</th>
+              <th>참가자 1</th>
+              <th>참가자 2</th>
+              <th>접수시각</th>
+              <th>체크인</th>
+              <th>관리</th>
+            </tr>
+          </thead>
+          <tbody id="admin-tbody">
+            <!-- JS로 렌더링 -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="sheet-footer">
+      <span>로봇누리 부스 운영팀</span>
+      <span>브라우저 로컬 저장소(localStorage) 기준</span>
+    </footer>
+  </div>
+
+  <script src="./shared.js"></script>
+  <script src="./admin.js"></script>
+</body>
+</html>

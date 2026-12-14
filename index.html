@@ -214,51 +214,13 @@
 
     <footer class="sheet-footer">
       <span>로봇누리 부스 운영팀</span>
-      <button type="button" class="link-btn" id="open-admin-btn">
-        운영자 명단 확인 (<span id="total-count">0</span>)
-      </button>
+      <a class="link-btn" href="./admin.html">
+        관리자 페이지 (<span id="total-count">0</span>)
+      </a>
     </footer>
   </div>
 
-  <!-- 운영자용 신청 명단 모달 -->
-  <dialog id="admin-dialog" class="admin-dialog">
-    <div class="dialog-header">
-      <div>
-        <h3>신청자 명단 관리</h3>
-        <p class="dialog-sub">현재 브라우저에 저장된 신청 내역입니다.</p>
-      </div>
-      <button type="button" class="icon-close" id="close-admin-btn" aria-label="닫기">✕</button>
-    </div>
-
-    <div class="dialog-toolbar">
-      <select id="admin-filter" aria-label="시간대 필터">
-        <option value="all">전체 시간대</option>
-      </select>
-      <div class="toolbar-actions">
-        <button type="button" class="btn-small" id="export-csv-btn">CSV 내보내기</button>
-        <button type="button" class="btn-small btn-danger-outline" id="reset-all-btn">전체 초기화</button>
-      </div>
-    </div>
-
-    <div class="table-wrap">
-      <table class="admin-table">
-        <thead>
-          <tr>
-            <th>접수번호</th>
-            <th>시간대</th>
-            <th>구분</th>
-            <th>참가자 1</th>
-            <th>참가자 2</th>
-            <th>관리</th>
-          </tr>
-        </thead>
-        <tbody id="admin-tbody">
-          <!-- JS로 렌더링 -->
-        </tbody>
-      </table>
-    </div>
-  </dialog>
-
+  <script src="./shared.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
