@@ -1,22 +1,30 @@
 (() => {
   const {
     TIME_SLOTS,
+    loadSettings,
+    isDeadlinePassed,
     loadRegistrations,
     saveRegistrations,
+    loadAssignments,
+    saveAssignments,
     getSlotById,
     getSlotCount,
     formatDateTime,
     escapeHtml,
+    runRandomAssignment,
   } = window.RobotNuri;
 
-  // State
   let registrations = loadRegistrations();
+  let settings = loadSettings();
   let selectedSlotId = null;
   let lastCreatedId = null;
 
-  // DOM Elements
+  // DOM
   const applicationView = document.getElementById("application-view");
   const receiptView = document.getElementById("receipt-view");
+  const assignmentBoardView = document.getElementById("assignment-board-view");
+  const metaDeadline = document.getElementById("meta-deadline");
+
   const form = document.getElementById("booth-form");
   const slotGrid = document.getElementById("slot-grid");
   const slotError = document.getElementById("slot-error");
@@ -38,6 +46,10 @@
   const newApplyBtn = document.getElementById("new-apply-btn");
   const cancelThisBtn = document.getElementById("cancel-this-btn");
 
+  const boardMeta = document.getElementById("board-meta");
+  const boardSearch = document.getElementById("board-search");
+  const boardSlotsList = document.getElementById("board-slots-list");
+
   function getPartyMode() {
     const checked = document.querySelector('input[name="partyMode"]:checked');
     return checked ? checked.value : "single";
@@ -54,22 +66,14 @@
 
   function renderSlots() {
     slotGrid.innerHTML = "";
-    let totalRemaining = 0;
 
     TIME_SLOTS.forEach((slot) => {
       const used = getSlotCount(registrations, slot.id);
-      const remaining = Math.max(0, slot.capacity - used);
-      totalRemaining += remaining;
-      const isFull = remaining === 0;
-
-      if (isFull && selectedSlotId === slot.id) {
-        selectedSlotId = null;
-      }
+      const isOver = used > slot.capacity;
 
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "slot-btn" + (selectedSlotId === slot.id ? " is-selected" : "");
-      btn.disabled = isFull;
       btn.setAttribute("role", "radio");
       btn.setAttribute("aria-checked", String(selectedSlotId === slot.id));
       btn.dataset.slotId = slot.id;
@@ -79,7 +83,9 @@
           <span class="slot-label">${slot.label}</span>
           <span class="slot-time">${slot.time}</span>
         </span>
-        <span class="slot-cap">${isFull ? "마감" : `${remaining}팀 남음`}</span>
+        <span class="slot-cap ${isOver ? "is-lottery" : ""}">
+          ${used}/${slot.capacity}팀${isOver ? " · 추첨" : ""}
+        </span>
       `;
 
       btn.addEventListener("click", () => {
@@ -91,14 +97,6 @@
 
       slotGrid.appendChild(btn);
     });
-
-    if (totalRemaining === 0) {
-      overallStatus.textContent = "전체 마감";
-      overallStatus.classList.add("is-full");
-    } else {
-      overallStatus.textContent = "접수 중";
-      overallStatus.classList.remove("is-full");
-    }
 
     totalCountEl.textContent = String(registrations.length);
   }
@@ -137,15 +135,13 @@
     slotError.textContent = "";
     formError.textContent = "";
 
-    if (!selectedSlotId) {
-      slotError.textContent = "체험할 시간대를 먼저 선택해 주세요.";
+    if (isDeadlinePassed(settings)) {
+      renderPageState();
       return false;
     }
 
-    const slot = getSlotById(selectedSlotId);
-    if (!slot || getSlotCount(registrations, slot.id) >= slot.capacity) {
-      slotError.textContent = "선택한 시간대가 마감되었습니다. 다른 시간대를 골라 주세요.";
-      renderSlots();
+    if (!selectedSlotId) {
+      slotError.textContent = "체험할 시간대를 먼저 선택해 주세요.";
       return false;
     }
 
@@ -165,12 +161,9 @@
       return false;
     }
 
-    let p2Id = "";
-    let p2Name = "";
-
     if (mode === "pair") {
-      p2Id = p2IdInput.value.trim();
-      p2Name = p2NameInput.value.trim();
+      const p2Id = p2IdInput.value.trim();
+      const p2Name = p2NameInput.value.trim();
 
       if (!p2Id || !p2Name) {
         formError.textContent = "페어 동반자(참가자 2)의 학번과 이름을 모두 입력해 주세요.";
@@ -189,19 +182,6 @@
         p2IdInput.focus();
         return false;
       }
-    }
-
-    const sameSlotEntries = registrations.filter((r) => r.slotId === selectedSlotId);
-    const enteredIds = [p1Id.toLowerCase()];
-    if (mode === "pair") enteredIds.push(p2Id.toLowerCase());
-
-    const duplicated = sameSlotEntries.some((entry) =>
-      entry.participants.some((p) => enteredIds.includes(p.studentId.toLowerCase()))
-    );
-
-    if (duplicated) {
-      formError.textContent = "해당 시간대에 이미 신청된 학번이 포함되어 있습니다.";
-      return false;
     }
 
     return true;
@@ -249,6 +229,92 @@
     updateSummary();
     receiptView.classList.add("is-hidden");
     applicationView.classList.remove("is-hidden");
+  }
+
+  function renderAssignmentBoard() {
+    let assignments = loadAssignments();
+    if (!assignments) {
+      assignments = runRandomAssignment(registrations);
+      saveAssignments(assignments);
+    }
+
+    boardMeta.textContent = `배정 일시: ${formatDateTime(assignments.createdAt)} · 총 ${assignments.totalApplications}건 신청 중 ${assignments.totalWinners}팀 당첨 (1인 최대 1회)`;
+
+    const query = boardSearch.value.trim().toLowerCase();
+    boardSlotsList.innerHTML = "";
+
+    TIME_SLOTS.forEach((slot) => {
+      const slotRes = assignments.slots[slot.id] || { winners: [], waitlisted: [] };
+      const winners = slotRes.winners.filter((entry) => {
+        if (!query) return true;
+        return (entry.participants || []).some(
+          (p) =>
+            String(p.studentId || "").toLowerCase().includes(query) ||
+            String(p.name || "").toLowerCase().includes(query)
+        );
+      });
+
+      const block = document.createElement("div");
+      block.className = "board-slot-block";
+
+      const rowsHtml =
+        winners.length === 0
+          ? `<div class="board-empty">${query ? "검색 결과 없음" : "배정된 팀이 없습니다."}</div>`
+          : winners
+              .map((entry) => {
+                const names = (entry.participants || [])
+                  .map((p) => `<span class="mono">${escapeHtml(p.studentId)}</span> ${escapeHtml(p.name)}`)
+                  .join(" / ");
+                return `
+                  <div class="board-winner-row">
+                    <span class="mono board-ticket">${escapeHtml(entry.ticketNo)}</span>
+                    <span class="board-names">${names}</span>
+                    <span class="mode-badge">${entry.mode === "pair" ? "2인 페어" : "1인"}</span>
+                  </div>
+                `;
+              })
+              .join("");
+
+      block.innerHTML = `
+        <div class="board-slot-head">
+          <div>
+            <strong>${slot.label}</strong>
+            <span class="mono board-time">${slot.time}</span>
+          </div>
+          <span class="slot-cap">${slotRes.winners.length}/${slot.capacity}팀 확정</span>
+        </div>
+        <div class="board-winners-wrap">${rowsHtml}</div>
+      `;
+
+      boardSlotsList.appendChild(block);
+    });
+  }
+
+  function renderPageState() {
+    settings = loadSettings();
+    registrations = loadRegistrations();
+    totalCountEl.textContent = String(registrations.length);
+    metaDeadline.textContent = settings.manualClosed
+      ? "마감됨"
+      : formatDateTime(settings.deadline);
+
+    if (isDeadlinePassed(settings)) {
+      overallStatus.textContent = "기한 종료 · 배정 공개";
+      overallStatus.classList.add("is-full");
+      applicationView.classList.add("is-hidden");
+      receiptView.classList.add("is-hidden");
+      assignmentBoardView.classList.remove("is-hidden");
+      renderAssignmentBoard();
+    } else {
+      overallStatus.textContent = "접수 중 (중복 가능)";
+      overallStatus.classList.remove("is-full");
+      assignmentBoardView.classList.add("is-hidden");
+      if (receiptView.classList.contains("is-hidden")) {
+        applicationView.classList.remove("is-hidden");
+      }
+      renderSlots();
+      updateSummary();
+    }
   }
 
   modeRadios.forEach((radio) => {
@@ -299,7 +365,12 @@
     resetToForm();
   });
 
+  boardSearch.addEventListener("input", renderAssignmentBoard);
+
+  window.addEventListener("storage", () => {
+    renderPageState();
+  });
+
   syncPartyModeUI();
-  renderSlots();
-  updateSummary();
+  renderPageState();
 })();

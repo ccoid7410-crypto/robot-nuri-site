@@ -640,6 +640,158 @@ body {
   background: #f5f9f6;
 }
 
+/* Auth Gate */
+.auth-card {
+  max-width: 440px;
+  margin: 40px auto;
+  background: var(--surface);
+  border: 1.5px solid var(--line-strong);
+  padding: 24px;
+}
+
+.auth-card h1 {
+  margin: 0 0 6px;
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.auth-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.auth-actions {
+  margin-top: 16px;
+}
+
+.auth-actions .btn-primary {
+  width: 100%;
+}
+
+/* Deadline & Lottery Controls */
+.deadline-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.deadline-field {
+  flex: 1 1 240px;
+}
+
+.lottery-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lottery-summary {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 13.5px;
+}
+
+.slot-cap.is-lottery {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Assignment Board (Public after deadline) */
+.board-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.board-slot-block {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.board-slot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--surface-muted);
+  border-bottom: 1px solid var(--line);
+}
+
+.board-time {
+  margin-left: 8px;
+  font-size: 13px;
+  color: var(--ink-sub);
+}
+
+.board-winners-wrap {
+  padding: 8px 14px;
+}
+
+.board-winner-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid #ece7dc;
+  font-size: 14px;
+}
+
+.board-winner-row:last-child {
+  border-bottom: none;
+}
+
+.board-ticket {
+  font-size: 12.5px;
+  color: var(--ink-sub);
+  min-width: 68px;
+}
+
+.board-names {
+  flex: 1;
+  font-weight: 600;
+}
+
+.board-empty {
+  padding: 10px 0;
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
+.badge-win,
+.badge-lose,
+.badge-wait {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border: 1px solid;
+}
+
+.badge-win {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.badge-lose {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.badge-wait {
+  color: var(--ink-sub);
+  border-color: var(--line);
+  background: var(--surface-muted);
+}
+
 /* Footer */
 .sheet-footer {
   margin-top: 20px;

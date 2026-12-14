@@ -11,107 +11,193 @@
 </head>
 <body>
   <div class="page-wrap admin-wrap">
-    <header class="sheet-header">
+    <!-- 암호 설정 / 로그인 화면 -->
+    <section id="auth-gate" class="auth-card is-hidden" aria-live="polite">
       <div class="header-top">
         <span class="booth-tag">ROBOT NURI · ADMIN</span>
         <a class="btn-small" href="./index.html">← 신청 페이지로</a>
       </div>
-      <h1>로봇누리 부스 관리자 페이지</h1>
-      <p class="subtitle">
-        시간대별 신청 현황을 확인하고 현장 체크인 및 명단 관리를 할 수 있습니다.
-      </p>
 
-      <dl class="meta-grid" id="admin-stats">
-        <div class="meta-item">
-          <dt>총 신청 팀</dt>
-          <dd id="stat-teams">0팀</dd>
-        </div>
-        <div class="meta-item">
-          <dt>총 참가 인원</dt>
-          <dd id="stat-people">0명</dd>
-        </div>
-        <div class="meta-item">
-          <dt>체크인 완료</dt>
-          <dd id="stat-checked">0팀</dd>
-        </div>
-        <div class="meta-item">
-          <dt>잔여 자리</dt>
-          <dd id="stat-remaining">0팀</dd>
-        </div>
-      </dl>
-    </header>
+      <!-- 최초 암호 설정 -->
+      <form id="setup-form" class="is-hidden" novalidate>
+        <h1>관리자 초기 암호 설정</h1>
+        <p class="subtitle">
+          아직 관리자 암호가 설정되지 않았습니다. 처음 접속한 관리자가 사용할 암호를 정해 주세요.
+        </p>
 
-    <!-- 시간대별 현황 및 빠른 필터 -->
-    <section class="form-section" aria-labelledby="sec-overview">
-      <div class="admin-sec-head">
-        <div>
-          <h2 id="sec-overview">시간대별 현황</h2>
-          <p class="section-desc">회차를 클릭하면 해당 시간대 신청자만 필터링됩니다.</p>
+        <div class="auth-fields">
+          <div class="field">
+            <label for="setup-pw">새 암호 (4자 이상)</label>
+            <input type="password" id="setup-pw" minlength="4" required autocomplete="new-password" />
+          </div>
+          <div class="field">
+            <label for="setup-pw-confirm">암호 확인</label>
+            <input type="password" id="setup-pw-confirm" minlength="4" required autocomplete="new-password" />
+          </div>
         </div>
-        <button type="button" class="btn-small" id="clear-slot-filter-btn">전체 회차 보기</button>
-      </div>
+        <p class="field-error" id="setup-error"></p>
+        <div class="auth-actions">
+          <button type="submit" class="btn-primary">암호 설정 및 접속</button>
+        </div>
+      </form>
 
-      <div class="admin-slot-grid" id="admin-slot-grid">
-        <!-- JS로 렌더링 -->
-      </div>
+      <!-- 일반 로그인 -->
+      <form id="login-form" class="is-hidden" novalidate>
+        <h1>관리자 로그인</h1>
+        <p class="subtitle">설정된 관리자 암호를 입력해 주세요.</p>
+
+        <div class="auth-fields">
+          <div class="field">
+            <label for="login-pw">관리자 암호</label>
+            <input type="password" id="login-pw" required autocomplete="current-password" />
+          </div>
+        </div>
+        <p class="field-error" id="login-error"></p>
+        <div class="auth-actions">
+          <button type="submit" class="btn-primary">로그인</button>
+        </div>
+      </form>
     </section>
 
-    <!-- 신청자 명단 테이블 -->
-    <section class="form-section" aria-labelledby="sec-list">
-      <div class="admin-sec-head">
-        <div>
-          <h2 id="sec-list">신청자 명단</h2>
-          <p class="section-desc" id="list-count-desc">전체 0건</p>
+    <!-- 로그인 후 관리자 대시보드 -->
+    <div id="admin-dashboard" class="is-hidden">
+      <header class="sheet-header">
+        <div class="header-top">
+          <span class="booth-tag">ROBOT NURI · ADMIN</span>
+          <div class="toolbar-actions">
+            <a class="btn-small" href="./index.html">← 신청 페이지로</a>
+            <button type="button" class="btn-small" id="logout-btn">로그아웃</button>
+          </div>
         </div>
-        <div class="toolbar-actions">
-          <button type="button" class="btn-small" id="export-csv-btn">CSV 내보내기</button>
-          <button type="button" class="btn-small btn-danger-outline" id="reset-all-btn">전체 초기화</button>
+        <h1>로봇누리 부스 관리자 페이지</h1>
+        <p class="subtitle">
+          기한 설정, 랜덤 배정(1인 최대 1회 당첨), 현장 체크인 및 명단 관리를 할 수 있습니다.
+        </p>
+
+        <dl class="meta-grid" id="admin-stats">
+          <div class="meta-item">
+            <dt>총 신청 건수</dt>
+            <dd id="stat-teams">0건</dd>
+          </div>
+          <div class="meta-item">
+            <dt>총 신청 인원</dt>
+            <dd id="stat-people">0명</dd>
+          </div>
+          <div class="meta-item">
+            <dt>체크인 완료</dt>
+            <dd id="stat-checked">0건</dd>
+          </div>
+          <div class="meta-item">
+            <dt>배정 상태</dt>
+            <dd id="stat-assign">접수 중</dd>
+          </div>
+        </dl>
+      </header>
+
+      <!-- 기한 설정 및 랜덤 배정 -->
+      <section class="form-section" aria-labelledby="sec-lottery">
+        <div class="admin-sec-head">
+          <div>
+            <h2 id="sec-lottery">신청 기한 및 랜덤 배정</h2>
+            <p class="section-desc" id="lottery-status-desc">
+              기한이 지나거나 즉시 마감하면 신청 페이지에 최종 배정 표가 자동으로 게시됩니다.
+            </p>
+          </div>
+          <span class="status-pill" id="lottery-pill">접수 중</span>
         </div>
-      </div>
 
-      <div class="admin-controls">
-        <input
-          type="search"
-          id="search-input"
-          class="admin-search"
-          placeholder="학번 또는 이름으로 검색"
-          aria-label="학번 또는 이름 검색"
-        />
-        <select id="slot-filter" aria-label="시간대 필터">
-          <option value="all">전체 시간대</option>
-        </select>
-        <select id="mode-filter" aria-label="신청 구분 필터">
-          <option value="all">전체 구분</option>
-          <option value="single">1인 개인</option>
-          <option value="pair">2인 페어</option>
-        </select>
-      </div>
+        <div class="deadline-row">
+          <div class="field deadline-field">
+            <label for="deadline-input">신청 마감 기한</label>
+            <input type="datetime-local" id="deadline-input" />
+          </div>
+          <button type="button" class="btn-secondary" id="save-deadline-btn">기한 저장</button>
+        </div>
 
-      <div class="table-wrap">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>접수번호</th>
-              <th>시간대</th>
-              <th>구분</th>
-              <th>참가자 1</th>
-              <th>참가자 2</th>
-              <th>접수시각</th>
-              <th>체크인</th>
-              <th>관리</th>
-            </tr>
-          </thead>
-          <tbody id="admin-tbody">
-            <!-- JS로 렌더링 -->
-          </tbody>
-        </table>
-      </div>
-    </section>
+        <div class="lottery-actions">
+          <button type="button" class="btn-primary" id="run-lottery-btn">
+            즉시 마감 및 랜덤 배정 실행
+          </button>
+          <button type="button" class="btn-secondary" id="reopen-btn">
+            접수 재개 (배정 초기화)
+          </button>
+        </div>
 
-    <footer class="sheet-footer">
-      <span>로봇누리 부스 운영팀</span>
-      <span>브라우저 로컬 저장소(localStorage) 기준</span>
-    </footer>
+        <div id="admin-lottery-summary" class="lottery-summary is-hidden"></div>
+      </section>
+
+      <!-- 시간대별 현황 및 빠른 필터 -->
+      <section class="form-section" aria-labelledby="sec-overview">
+        <div class="admin-sec-head">
+          <div>
+            <h2 id="sec-overview">시간대별 신청 현황</h2>
+            <p class="section-desc">회차를 클릭하면 해당 시간대 신청자만 필터링됩니다.</p>
+          </div>
+          <button type="button" class="btn-small" id="clear-slot-filter-btn">전체 회차 보기</button>
+        </div>
+
+        <div class="admin-slot-grid" id="admin-slot-grid">
+          <!-- JS로 렌더링 -->
+        </div>
+      </section>
+
+      <!-- 신청자 명단 테이블 -->
+      <section class="form-section" aria-labelledby="sec-list">
+        <div class="admin-sec-head">
+          <div>
+            <h2 id="sec-list">신청자 명단</h2>
+            <p class="section-desc" id="list-count-desc">전체 0건</p>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" class="btn-small" id="export-csv-btn">CSV 내보내기</button>
+            <button type="button" class="btn-small btn-danger-outline" id="reset-all-btn">전체 초기화</button>
+          </div>
+        </div>
+
+        <div class="admin-controls">
+          <input
+            type="search"
+            id="search-input"
+            class="admin-search"
+            placeholder="학번 또는 이름으로 검색"
+            aria-label="학번 또는 이름 검색"
+          />
+          <select id="slot-filter" aria-label="시간대 필터">
+            <option value="all">전체 시간대</option>
+          </select>
+          <select id="mode-filter" aria-label="신청 구분 필터">
+            <option value="all">전체 구분</option>
+            <option value="single">1인 개인</option>
+            <option value="pair">2인 페어</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>접수번호</th>
+                <th>시간대</th>
+                <th>구분</th>
+                <th>참가자 1</th>
+                <th>참가자 2</th>
+                <th>배정 결과</th>
+                <th>체크인</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="admin-tbody">
+              <!-- JS로 렌더링 -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="sheet-footer">
+        <span>로봇누리 부스 운영팀</span>
+        <span>브라우저 로컬 저장소(localStorage) 기준</span>
+      </footer>
+    </div>
   </div>
 
   <script src="./shared.js"></script>

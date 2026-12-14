@@ -19,6 +19,7 @@
       <h1>로봇누리 부스 체험 신청서</h1>
       <p class="subtitle">
         원하는 시간대를 고른 뒤, 1명(개인) 또는 2명(페어)으로 신청해 주세요.
+        중복 신청이 가능하며, 정원 초과 시 기한 종료 후 랜덤 배정됩니다. (1인 최대 1회 당첨)
       </p>
 
       <dl class="meta-grid">
@@ -27,16 +28,16 @@
           <dd>로봇누리</dd>
         </div>
         <div class="meta-item">
-          <dt>체험 형태</dt>
-          <dd>1인 개인 / 2인 페어</dd>
+          <dt>신청 방식</dt>
+          <dd>중복 가능 · 추첨제</dd>
         </div>
         <div class="meta-item">
-          <dt>회차당 정원</dt>
-          <dd>최대 3팀</dd>
+          <dt>당첨 제한</dt>
+          <dd>1인 최대 1회</dd>
         </div>
         <div class="meta-item">
-          <dt>소요 시간</dt>
-          <dd>약 25분</dd>
+          <dt>신청 기한</dt>
+          <dd id="meta-deadline">-</dd>
         </div>
       </dl>
     </header>
@@ -209,6 +210,33 @@
         <button type="button" class="btn-danger-outline" id="cancel-this-btn">
           방금 신청 취소
         </button>
+      </div>
+    </section>
+
+    <!-- 기한 종료 후 공개되는 최종 랜덤 배정 표 -->
+    <section id="assignment-board-view" class="form-section is-hidden" aria-live="polite">
+      <div class="admin-sec-head">
+        <div>
+          <span class="receipt-kicker">기한 종료 · 배정 완료</span>
+          <h2>로봇누리 최종 체험 배정 표</h2>
+          <p class="section-desc" id="board-meta">
+            1인 최대 1회 당첨 기준으로 랜덤 배정된 결과입니다.
+          </p>
+        </div>
+      </div>
+
+      <div class="admin-controls">
+        <input
+          type="search"
+          id="board-search"
+          class="admin-search"
+          placeholder="내 학번 또는 이름으로 당첨 여부 검색"
+          aria-label="배정 결과 검색"
+        />
+      </div>
+
+      <div id="board-slots-list" class="board-slots-list">
+        <!-- JS로 렌더링 -->
       </div>
     </section>
 
