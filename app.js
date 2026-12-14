@@ -1,4 +1,18 @@
-(() => {
+(function boot() {
+  // 브라우저 캐시에 남은 옛 shared.js(localStorage 버전)가 로드된 경우, 새 파일을 받아 다시 시작
+  if (!window.RobotNuri || typeof window.RobotNuri.apiFetch !== "function") {
+    if (boot.retried) {
+      alert("페이지 파일이 오래되었습니다. Ctrl+F5로 새로고침해 주세요.");
+      return;
+    }
+    boot.retried = true;
+    const s = document.createElement("script");
+    s.src = `./shared.js?fresh=${Date.now()}`;
+    s.onload = () => boot();
+    document.head.appendChild(s);
+    return;
+  }
+
   const { apiFetch, formatDateTime, escapeHtml } = window.RobotNuri;
 
   let serverState = null;
@@ -293,12 +307,14 @@
     }
   }
 
-  async function fetchAndRenderState() {
+  async function fetchAndRenderState(silent = false) {
     try {
       serverState = await apiFetch("/api/state");
       renderPageState();
     } catch (err) {
-      formError.textContent = err.message || "서버 상태를 불러오지 못했습니다.";
+      if (!silent) {
+        formError.textContent = err.message || "서버 상태를 불러오지 못했습니다.";
+      }
     }
   }
 
@@ -363,4 +379,10 @@
 
   syncPartyModeUI();
   fetchAndRenderState();
+
+  // 다른 사람이 신청한 인원 수 / 마감 상태를 주기적으로 반영
+  setInterval(() => {
+    if (document.hidden || submitBtn.disabled) return;
+    fetchAndRenderState(true);
+  }, 10000);
 })();

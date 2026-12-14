@@ -1,4 +1,18 @@
-(() => {
+(function boot() {
+  // 브라우저 캐시에 남은 옛 shared.js(localStorage 버전)가 로드된 경우, 새 파일을 받아 다시 시작
+  if (!window.RobotNuri || typeof window.RobotNuri.adminFetch !== "function") {
+    if (boot.retried) {
+      alert("페이지 파일이 오래되었습니다. Ctrl+F5로 새로고침해 주세요.");
+      return;
+    }
+    boot.retried = true;
+    const s = document.createElement("script");
+    s.src = `./shared.js?fresh=${Date.now()}`;
+    s.onload = () => boot();
+    document.head.appendChild(s);
+    return;
+  }
+
   const {
     apiFetch,
     adminFetch,
@@ -279,7 +293,7 @@
     renderTable();
   }
 
-  async function loadDashboard() {
+  async function loadDashboard(silent = false) {
     try {
       const data = await adminFetch("/api/admin/dashboard");
       applyDashboardData(data);
@@ -287,7 +301,7 @@
       if (err.status === 401) {
         setAdminToken("");
         renderAuthState();
-      } else {
+      } else if (!silent) {
         alert(err.message);
       }
     }
@@ -462,6 +476,13 @@
       alert(err.message);
     }
   });
+
+  // 다른 기기에서 들어온 신청이 바로 보이도록 대시보드를 주기적으로 새로고침
+  setInterval(() => {
+    if (document.hidden) return;
+    if (adminDashboard.classList.contains("is-hidden")) return;
+    loadDashboard(true);
+  }, 5000);
 
   renderAuthState();
 })();

@@ -255,6 +255,18 @@ app = FastAPI(title="Robot Nuri Booth")
 app.add_middleware(GZipMiddleware, minimum_size=256)
 
 
+@app.middleware("http")
+async def no_stale_cache(request, call_next):
+    # 예전 nginx가 JS를 1시간 캐시해 브라우저마다 옛 localStorage 버전이 남는 문제 방지:
+    # API는 아예 저장하지 않고, 정적 파일은 매번 서버에 재검증(ETag)하게 한다.
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    else:
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.get("/api/state")
 def api_get_state():
     with db_lock:
