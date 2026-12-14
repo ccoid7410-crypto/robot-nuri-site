@@ -13,8 +13,9 @@
   --ok-soft: #e9f5ee;
   --danger: #b93829;
   --danger-soft: #fdf0ee;
-  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --sans: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* 궁서: Windows 기본 탑재(궁서/궁서체), macOS는 GungSeo. 없는 기기(대부분 휴대폰)는 명조 계열로 대체 */
+  --mono: "GungsuhChe", "궁서체", "Gungsuh", "궁서", "GungSeo", "AppleMyungjo", serif;
+  --sans: "Gungsuh", "궁서", "GungSeo", "AppleMyungjo", "Batang", "바탕", serif;
 }
 
 * {
