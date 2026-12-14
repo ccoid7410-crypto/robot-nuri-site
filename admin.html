@@ -11,7 +11,7 @@
     media="print"
     onload="this.media='all'"
   />
-  <link rel="stylesheet" href="./style.css?v=5" />
+  <link rel="stylesheet" href="./style.css?v=6" />
 </head>
 <body>
   <div class="page-wrap admin-wrap">
@@ -75,7 +75,7 @@
         </div>
         <h1>로봇누리 부스 관리자 페이지</h1>
         <p class="subtitle">
-          기한 설정, 랜덤 배정(1인 최대 1회 당첨), 현장 체크인 및 명단 관리를 할 수 있습니다.
+          기한 설정, 회차별 선착순 접수 현황(1인 1회), 현장 체크인 및 명단 관리를 할 수 있습니다.
         </p>
 
         <dl class="meta-grid" id="admin-stats">
@@ -92,19 +92,19 @@
             <dd id="stat-checked">0건</dd>
           </div>
           <div class="meta-item">
-            <dt>배정 상태</dt>
-            <dd id="stat-assign">접수 중</dd>
+            <dt>남은 자리</dt>
+            <dd id="stat-assign">-</dd>
           </div>
         </dl>
       </header>
 
-      <!-- 기한 설정 및 랜덤 배정 -->
+      <!-- 기한 설정 및 접수 마감 -->
       <section class="form-section" aria-labelledby="sec-lottery">
         <div class="admin-sec-head">
           <div>
-            <h2 id="sec-lottery">신청 기한 및 랜덤 배정</h2>
+            <h2 id="sec-lottery">신청 기한 및 접수 상태</h2>
             <p class="section-desc" id="lottery-status-desc">
-              기한이 지나거나 즉시 마감하면 신청 페이지에 최종 배정 표가 자동으로 게시됩니다.
+              회차별 선착순으로 정원이 차면 자동 마감됩니다. 기한이 지나거나 즉시 마감하면 신청 페이지에 확정 명단이 게시됩니다.
             </p>
           </div>
           <span class="status-pill" id="lottery-pill">접수 중</span>
@@ -120,10 +120,10 @@
 
         <div class="lottery-actions">
           <button type="button" class="btn-primary" id="run-lottery-btn">
-            즉시 마감 및 랜덤 배정 실행
+            지금 접수 마감
           </button>
           <button type="button" class="btn-secondary" id="reopen-btn">
-            접수 재개 (배정 초기화)
+            접수 재개
           </button>
         </div>
 
@@ -185,7 +185,7 @@
                 <th>구분</th>
                 <th>참가자 1</th>
                 <th>참가자 2</th>
-                <th>배정 결과</th>
+                <th>선착순</th>
                 <th>체크인</th>
                 <th>관리</th>
               </tr>
@@ -204,7 +204,7 @@
     </div>
   </div>
 
-  <script src="./shared.js?v=5"></script>
-  <script src="./admin.js?v=5"></script>
+  <script src="./shared.js?v=6"></script>
+  <script src="./admin.js?v=6"></script>
 </body>
 </html>

@@ -105,27 +105,8 @@
     return dashboard.slots.find((s) => s.id === slotId) || null;
   }
 
-  function getAssignmentStatusMap() {
-    const map = new Map();
-    if (!dashboard || !dashboard.assignments || !dashboard.assignments.slots) {
-      return map;
-    }
-
-    Object.values(dashboard.assignments.slots).forEach((slotRes) => {
-      (slotRes.winners || []).forEach((w) => {
-        map.set(w.id, { status: "win", label: "당첨" });
-      });
-      (slotRes.waitlisted || []).forEach((item) => {
-        if (item && item.entry) {
-          map.set(item.entry.id, { status: "lose", label: item.reason || "미당첨" });
-        }
-      });
-    });
-    return map;
-  }
-
   function renderStats() {
-    const { registrations, settings, assignments } = dashboard;
+    const { registrations, slots } = dashboard;
     const totalTeams = registrations.length;
     const totalPeople = registrations.reduce(
       (sum, r) => sum + (Array.isArray(r.participants) ? r.participants.length : 1),
@@ -136,43 +117,37 @@
     statTeams.textContent = `${totalTeams}건`;
     statPeople.textContent = `${totalPeople}명`;
     statChecked.textContent = `${checkedTeams}건`;
-    statAssign.textContent = assignments
-      ? `${assignments.totalWinners}팀 배정`
-      : settings.isClosed
-      ? "마감됨"
-      : "접수 중";
+    const totalCap = slots.reduce((sum, s) => sum + s.capacity, 0);
+    const confirmed = registrations.filter((r) => r.confirmed).length;
+    statAssign.textContent = `${Math.max(totalCap - confirmed, 0)} / ${totalCap}팀`;
   }
 
   function renderLotterySection() {
-    const { settings, assignments } = dashboard;
+    const { settings, slots, registrations } = dashboard;
     deadlineInput.value = settings.deadline || "";
 
     if (settings.isClosed) {
-      lotteryPill.textContent = "마감 · 배정 공개 중";
+      lotteryPill.textContent = "접수 마감 · 명단 공개 중";
       lotteryPill.classList.add("is-full");
       lotteryStatusDesc.textContent =
-        "신청이 마감되어 신청 페이지에 최종 랜덤 배정 표가 공개되어 있습니다.";
-      runLotteryBtn.textContent = "랜덤 배정 다시 추첨";
+        "신청이 마감되어 신청 페이지에 회차별 확정 명단이 공개되어 있습니다.";
+      runLotteryBtn.disabled = true;
       reopenBtn.disabled = false;
     } else {
-      lotteryPill.textContent = "접수 중";
+      lotteryPill.textContent = "선착순 접수 중";
       lotteryPill.classList.remove("is-full");
-      lotteryStatusDesc.textContent = `마감 기한(${formatDateTime(settings.deadline)})이 지나거나 즉시 마감 시 랜덤 배정 표가 공개됩니다.`;
-      runLotteryBtn.textContent = "즉시 마감 및 랜덤 배정 실행";
-      reopenBtn.disabled = !assignments && !settings.manualClosed;
+      lotteryStatusDesc.textContent = `회차별 정원이 차면 그 회차는 자동 마감됩니다. 마감 기한: ${formatDateTime(settings.deadline)}`;
+      runLotteryBtn.disabled = false;
+      reopenBtn.disabled = true;
     }
 
-    if (assignments) {
-      adminLotterySummary.classList.remove("is-hidden");
-      adminLotterySummary.innerHTML = `
-        <strong>배정 완료</strong> (${formatDateTime(assignments.createdAt)}) —
-        전체 <strong>${assignments.totalApplications}건</strong> 중
-        <strong>${assignments.totalWinners}팀</strong> 당첨 (1인 최대 1회 당첨 제한 적용)
-      `;
-    } else {
-      adminLotterySummary.classList.add("is-hidden");
-      adminLotterySummary.innerHTML = "";
-    }
+    const fullSlots = slots.filter(
+      (s) => registrations.filter((r) => r.slotId === s.id).length >= s.capacity
+    ).length;
+    adminLotterySummary.classList.remove("is-hidden");
+    adminLotterySummary.innerHTML = `
+      정원 마감 회차 <strong>${fullSlots}</strong> / ${slots.length}개
+    `;
   }
 
   function renderSlotOverview() {
@@ -181,7 +156,7 @@
 
     dashboard.slots.forEach((slot) => {
       const used = dashboard.registrations.filter((r) => r.slotId === slot.id).length;
-      const isOver = used > slot.capacity;
+      const isOver = used >= slot.capacity;
       const isSelected = activeSlot === slot.id;
 
       const btn = document.createElement("button");
@@ -195,7 +170,7 @@
           <strong>${slot.label}</strong>
           <span class="mono">${used}/${slot.capacity}</span>
         </span>
-        <span class="admin-slot-time">${slot.time}${isOver ? " · 추첨" : ""}</span>
+        <span class="admin-slot-time">${slot.time}${isOver ? " · 마감" : ""}</span>
       `;
 
       btn.addEventListener("click", () => {
@@ -231,7 +206,6 @@
 
   function renderTable() {
     const rows = getFilteredList();
-    const statusMap = getAssignmentStatusMap();
     listCountDesc.textContent = `표시 ${rows.length}건 / 전체 ${dashboard.registrations.length}건`;
 
     if (rows.length === 0) {
@@ -246,15 +220,10 @@
         const p1 = entry.participants[0];
         const p2 = entry.participants[1];
         const checked = Boolean(entry.checkedIn);
-        const assignInfo = statusMap.get(entry.id);
-
-        let assignHtml = '<span class="badge-wait">추첨 대기</span>';
-        if (assignInfo) {
-          assignHtml =
-            assignInfo.status === "win"
-              ? '<span class="badge-win">당첨</span>'
-              : `<span class="badge-lose">${escapeHtml(assignInfo.label)}</span>`;
-        }
+        // 정원 이전에 받은 초과 신청(예: 추첨제 시절 데이터)은 '정원 초과'로 표시
+        const assignHtml = entry.confirmed
+          ? `<span class="badge-win">${entry.slotOrder}번 확정</span>`
+          : `<span class="badge-lose">${entry.slotOrder}번 · 정원 초과</span>`;
 
         return `
           <tr class="${checked ? "is-checked-row" : ""}">
@@ -384,18 +353,9 @@
   });
 
   runLotteryBtn.addEventListener("click", async () => {
-    if (!dashboard || dashboard.registrations.length === 0) {
-      alert("신청 내역이 없어 배정할 수 없습니다.");
-      return;
-    }
-    if (
-      dashboard.assignments &&
-      !confirm("랜덤 배정을 다시 추첨할까요? 기존 배정 결과는 덮어씌워집니다.")
-    ) {
-      return;
-    }
+    if (!confirm("지금 신청 접수를 마감할까요? 신청 페이지에 확정 명단이 공개됩니다.")) return;
     try {
-      const data = await adminFetch("/api/admin/lottery/run", { method: "POST" });
+      const data = await adminFetch("/api/admin/close", { method: "POST" });
       applyDashboardData(data);
     } catch (err) {
       alert(err.message);
@@ -403,9 +363,9 @@
   });
 
   reopenBtn.addEventListener("click", async () => {
-    if (!confirm("배정 결과를 초기화하고 접수를 재개할까요?")) return;
+    if (!confirm("신청 접수를 다시 열까요? (기존 신청은 그대로 유지됩니다)")) return;
     try {
-      const data = await adminFetch("/api/admin/lottery/reopen", { method: "POST" });
+      const data = await adminFetch("/api/admin/reopen", { method: "POST" });
       applyDashboardData(data);
     } catch (err) {
       alert(err.message);
@@ -465,10 +425,10 @@
   });
 
   resetAllBtn.addEventListener("click", async () => {
-    if (!dashboard || (dashboard.registrations.length === 0 && !dashboard.assignments)) {
+    if (!dashboard || dashboard.registrations.length === 0) {
       return;
     }
-    if (!confirm("서버 DB에 저장된 모든 신청 내역과 배정 결과를 삭제할까요?")) return;
+    if (!confirm("서버 DB에 저장된 모든 신청 내역을 삭제할까요?")) return;
     try {
       const data = await adminFetch("/api/admin/registrations", { method: "DELETE" });
       applyDashboardData(data);

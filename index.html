@@ -11,19 +11,19 @@
     media="print"
     onload="this.media='all'"
   />
-  <link rel="stylesheet" href="./style.css?v=5" />
+  <link rel="stylesheet" href="./style.css?v=6" />
 </head>
 <body>
   <div class="page-wrap">
     <header class="sheet-header">
       <div class="header-top">
         <span class="booth-tag">ROBOT NURI · BOOTH</span>
-        <span class="status-pill" id="overall-status">접수 중</span>
+        <span class="status-pill" id="overall-status">선착순 접수 중</span>
       </div>
       <h1>로봇누리 부스 체험 신청서</h1>
       <p class="subtitle">
         원하는 시간대를 고른 뒤, 1명(개인) 또는 2명(페어)으로 신청해 주세요.
-        중복 신청이 가능하며, 정원 초과 시 기한 종료 후 랜덤 배정됩니다. (1인 최대 1회 당첨)
+        회차별 선착순으로 접수되며, 정원이 차면 해당 회차는 마감됩니다. (1인 1회 신청)
       </p>
 
       <dl class="meta-grid">
@@ -33,10 +33,10 @@
         </div>
         <div class="meta-item">
           <dt>신청 방식</dt>
-          <dd>중복 가능 · 추첨제</dd>
+          <dd>회차별 선착순</dd>
         </div>
         <div class="meta-item">
-          <dt>당첨 제한</dt>
+          <dt>신청 제한</dt>
           <dd>1인 최대 1회</dd>
         </div>
         <div class="meta-item">
@@ -209,7 +209,7 @@
 
       <div class="receipt-actions">
         <button type="button" class="btn-secondary" id="new-apply-btn">
-          다른 시간대 추가 신청
+          다른 사람 신청하기
         </button>
         <button type="button" class="btn-danger-outline" id="cancel-this-btn">
           방금 신청 취소
@@ -217,14 +217,14 @@
       </div>
     </section>
 
-    <!-- 기한 종료 후 공개되는 최종 랜덤 배정 표 -->
+    <!-- 접수 마감 후 공개되는 회차별 확정 명단 -->
     <section id="assignment-board-view" class="form-section is-hidden" aria-live="polite">
       <div class="admin-sec-head">
         <div>
-          <span class="receipt-kicker">기한 종료 · 배정 완료</span>
-          <h2>로봇누리 최종 체험 배정 표</h2>
+          <span class="receipt-kicker">접수 마감</span>
+          <h2>로봇누리 회차별 확정 명단</h2>
           <p class="section-desc" id="board-meta">
-            1인 최대 1회 당첨 기준으로 랜덤 배정된 결과입니다.
+            회차별 선착순 접수 결과입니다.
           </p>
         </div>
       </div>
@@ -234,8 +234,8 @@
           type="search"
           id="board-search"
           class="admin-search"
-          placeholder="내 학번 또는 이름으로 당첨 여부 검색"
-          aria-label="배정 결과 검색"
+          placeholder="내 학번 또는 이름으로 검색"
+          aria-label="확정 명단 검색"
         />
       </div>
 
@@ -252,7 +252,7 @@
     </footer>
   </div>
 
-  <script src="./shared.js?v=5"></script>
-  <script src="./app.js?v=5"></script>
+  <script src="./shared.js?v=6"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>

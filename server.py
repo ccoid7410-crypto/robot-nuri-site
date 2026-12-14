@@ -1,7 +1,6 @@
 import hashlib
 import json
 import os
-import random
 import re
 import secrets
 import sqlite3
@@ -154,65 +153,39 @@ def load_all_registrations() -> List[dict]:
     return [row_to_entry(r) for r in rows]
 
 
-def load_assignments_dict() -> Optional[dict]:
-    raw = get_setting("assignments_json")
-    if not raw:
-        return None
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError:
-        return None
+SLOT_CAPACITY = {s["id"]: s["capacity"] for s in TIME_SLOTS}
 
 
-def run_random_assignment_logic(registrations: List[dict]) -> dict:
-    won_student_ids = set()
-    slot_results = {s["id"]: {"winners": [], "waitlisted": []} for s in TIME_SLOTS}
-
-    shuffled_slots = list(TIME_SLOTS)
-    random.shuffle(shuffled_slots)
-
-    for slot in shuffled_slots:
-        candidates = [r for r in registrations if r["slotId"] == slot["id"]]
-        random.shuffle(candidates)
-
-        for entry in candidates:
-            ids = [
-                str(p.get("studentId", "")).strip().lower()
-                for p in entry.get("participants", [])
-            ]
-            already_won = any(sid in won_student_ids for sid in ids)
-
-            if len(slot_results[slot["id"]]["winners"]) < slot["capacity"] and not already_won:
-                slot_results[slot["id"]]["winners"].append(entry)
-                won_student_ids.update(ids)
-            else:
-                slot_results[slot["id"]]["waitlisted"].append(
-                    {
-                        "entry": entry,
-                        "reason": (
-                            "타 회차 당첨(1인 1회 제한)"
-                            if already_won
-                            else "정원 초과 추첨 제외"
-                        ),
-                    }
-                )
-
-    return {
-        "createdAt": now_kst().isoformat(),
-        "totalApplications": len(registrations),
-        "totalWinners": sum(len(s["winners"]) for s in slot_results.values()),
-        "slots": slot_results,
-    }
+def annotate_first_come(registrations: List[dict]) -> List[dict]:
+    """회차별 접수 순서(slotOrder)와 정원 내 확정 여부(confirmed)를 붙인다.
+    registrations 는 created_at 오름차순이어야 한다."""
+    seen = {s["id"]: 0 for s in TIME_SLOTS}
+    out = []
+    for r in registrations:
+        sid = r["slotId"]
+        seen[sid] = seen.get(sid, 0) + 1
+        order = seen[sid]
+        out.append({**r, "slotOrder": order, "confirmed": order <= SLOT_CAPACITY.get(sid, 0)})
+    return out
 
 
-def ensure_assignments_if_closed(settings_dict: dict) -> Optional[dict]:
-    assignments = load_assignments_dict()
-    if settings_dict["isClosed"] and assignments is None:
-        regs = load_all_registrations()
-        assignments = run_random_assignment_logic(regs)
-        set_setting("assignments_json", json.dumps(assignments, ensure_ascii=False))
-        conn.commit()
-    return assignments
+def slot_counts(registrations: List[dict]) -> dict:
+    counts = {s["id"]: 0 for s in TIME_SLOTS}
+    for r in registrations:
+        if r["slotId"] in counts:
+            counts[r["slotId"]] += 1
+    return counts
+
+
+def build_public_board(registrations: List[dict]) -> dict:
+    """마감 후 신청 페이지에 공개하는 회차별 확정 명단."""
+    board = {s["id"]: [] for s in TIME_SLOTS}
+    for r in annotate_first_come(registrations):
+        if r["confirmed"] and r["slotId"] in board:
+            board[r["slotId"]].append(
+                {"ticketNo": r["ticketNo"], "mode": r["mode"], "participants": r["participants"]}
+            )
+    return board
 
 
 def hash_password(password: str) -> str:
@@ -272,20 +245,15 @@ def api_get_state():
     with db_lock:
         settings = load_settings_dict()
         regs = load_all_registrations()
-        assignments = ensure_assignments_if_closed(settings) if settings["isClosed"] else None
-
-        counts = {s["id"]: 0 for s in TIME_SLOTS}
-        for r in regs:
-            if r["slotId"] in counts:
-                counts[r["slotId"]] += 1
-
+        counts = slot_counts(regs)
         slots_out = [{**s, "used": counts[s["id"]]} for s in TIME_SLOTS]
+        board = build_public_board(regs) if settings["isClosed"] else None
 
     return {
         "slots": slots_out,
         "settings": settings,
         "totalCount": len(regs),
-        "assignments": assignments,
+        "board": board,
     }
 
 
@@ -321,6 +289,30 @@ def api_create_registration(payload: RegistrationIn):
         settings = load_settings_dict()
         if settings["isClosed"]:
             raise HTTPException(status_code=400, detail="신청 기한이 종료되었습니다.")
+
+        # 선착순: 해당 회차 정원이 찼으면 거절 (db_lock 안이라 동시 신청에도 초과되지 않음)
+        used = conn.execute(
+            "SELECT COUNT(*) AS c FROM registrations WHERE slot_id = ?", (payload.slotId,)
+        ).fetchone()["c"]
+        capacity = SLOT_CAPACITY[payload.slotId]
+        if used >= capacity:
+            raise HTTPException(
+                status_code=409,
+                detail=f"이 시간대는 선착순 정원({capacity}팀)이 모두 찼습니다. 다른 시간대를 선택해 주세요.",
+            )
+
+        # 1인 1회: 이미 다른 신청에 들어간 학번이면 거절
+        taken = set()
+        for row in conn.execute("SELECT p1_id, p2_id FROM registrations").fetchall():
+            for v in (row["p1_id"], row["p2_id"]):
+                if v:
+                    taken.add(v.strip().lower())
+        for sid, _ in cleaned:
+            if sid.lower() in taken:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"학번 {sid}은(는) 이미 신청되어 있습니다. 1인 1회만 신청할 수 있습니다.",
+                )
 
         rows = conn.execute("SELECT ticket_no FROM registrations").fetchall()
         max_num = 0
@@ -457,13 +449,11 @@ def api_admin_logout(x_admin_token: Optional[str] = Header(default=None)):
 # Admin Dashboard Endpoints
 def build_dashboard_payload() -> dict:
     settings = load_settings_dict()
-    regs = load_all_registrations()
-    assignments = ensure_assignments_if_closed(settings) if settings["isClosed"] else load_assignments_dict()
+    regs = annotate_first_come(load_all_registrations())
     return {
         "slots": TIME_SLOTS,
         "settings": settings,
         "registrations": regs,
-        "assignments": assignments,
     }
 
 
@@ -481,26 +471,20 @@ def api_admin_update_settings(
     require_admin(x_admin_token)
     with db_lock:
         set_setting("deadline", payload.deadline)
-        settings = load_settings_dict()
-        if not settings["isClosed"]:
-            set_setting("assignments_json", None)
         conn.commit()
         return build_dashboard_payload()
 
 
-@app.post("/api/admin/lottery/run")
-def api_admin_run_lottery(x_admin_token: Optional[str] = Header(default=None)):
+@app.post("/api/admin/close")
+def api_admin_close(x_admin_token: Optional[str] = Header(default=None)):
     require_admin(x_admin_token)
     with db_lock:
         set_setting("manual_closed", "1")
-        regs = load_all_registrations()
-        assignments = run_random_assignment_logic(regs)
-        set_setting("assignments_json", json.dumps(assignments, ensure_ascii=False))
         conn.commit()
         return build_dashboard_payload()
 
 
-@app.post("/api/admin/lottery/reopen")
+@app.post("/api/admin/reopen")
 def api_admin_reopen(x_admin_token: Optional[str] = Header(default=None)):
     require_admin(x_admin_token)
     with db_lock:
@@ -509,7 +493,6 @@ def api_admin_reopen(x_admin_token: Optional[str] = Header(default=None)):
         if settings["isClosed"]:
             next_dl = (now_kst() + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
             set_setting("deadline", next_dl)
-        set_setting("assignments_json", None)
         conn.commit()
         return build_dashboard_payload()
 
@@ -549,7 +532,6 @@ def api_admin_reset_all(x_admin_token: Optional[str] = Header(default=None)):
     require_admin(x_admin_token)
     with db_lock:
         conn.execute("DELETE FROM registrations")
-        set_setting("assignments_json", None)
         conn.commit()
         return build_dashboard_payload()
 

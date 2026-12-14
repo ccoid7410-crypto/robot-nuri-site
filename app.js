@@ -65,11 +65,19 @@
     if (!serverState) return;
     slotGrid.innerHTML = "";
 
+    // 선택했던 회차가 그사이 다른 사람 신청으로 꽉 찼으면 선택 해제
+    const selected = getSlotById(selectedSlotId);
+    if (selected && selected.used >= selected.capacity) {
+      selectedSlotId = null;
+      slotError.textContent = `${selected.label}은(는) 방금 정원이 찼습니다. 다른 시간대를 선택해 주세요.`;
+    }
+
     serverState.slots.forEach((slot) => {
-      const isOver = slot.used > slot.capacity;
+      const isOver = slot.used >= slot.capacity;
 
       const btn = document.createElement("button");
       btn.type = "button";
+      btn.disabled = isOver;
       btn.className = "slot-btn" + (selectedSlotId === slot.id ? " is-selected" : "");
       btn.setAttribute("role", "radio");
       btn.setAttribute("aria-checked", String(selectedSlotId === slot.id));
@@ -81,7 +89,7 @@
           <span class="slot-time">${slot.time}</span>
         </span>
         <span class="slot-cap ${isOver ? "is-lottery" : ""}">
-          ${slot.used}/${slot.capacity}팀${isOver ? " · 추첨" : ""}
+          ${isOver ? "마감" : `${slot.used}/${slot.capacity}팀`}
         </span>
       `;
 
@@ -222,17 +230,18 @@
   }
 
   function renderAssignmentBoard() {
-    if (!serverState || !serverState.assignments) return;
-    const assignments = serverState.assignments;
+    if (!serverState || !serverState.board) return;
+    const board = serverState.board;
+    const confirmedTotal = Object.values(board).reduce((sum, list) => sum + list.length, 0);
 
-    boardMeta.textContent = `배정 일시: ${formatDateTime(assignments.createdAt)} · 총 ${assignments.totalApplications}건 신청 중 ${assignments.totalWinners}팀 당첨 (1인 최대 1회)`;
+    boardMeta.textContent = `회차별 선착순 접수 결과 · 총 ${confirmedTotal}팀 확정 (1인 1회)`;
 
     const query = boardSearch.value.trim().toLowerCase();
     boardSlotsList.innerHTML = "";
 
     serverState.slots.forEach((slot) => {
-      const slotRes = assignments.slots[slot.id] || { winners: [], waitlisted: [] };
-      const winners = slotRes.winners.filter((entry) => {
+      const confirmedList = board[slot.id] || [];
+      const winners = confirmedList.filter((entry) => {
         if (!query) return true;
         return (entry.participants || []).some(
           (p) =>
@@ -246,7 +255,7 @@
 
       const rowsHtml =
         winners.length === 0
-          ? `<div class="board-empty">${query ? "검색 결과 없음" : "배정된 팀이 없습니다."}</div>`
+          ? `<div class="board-empty">${query ? "검색 결과 없음" : "신청한 팀이 없습니다."}</div>`
           : winners
               .map((entry) => {
                 const names = (entry.participants || [])
@@ -271,7 +280,7 @@
             <strong>${slot.label}</strong>
             <span class="mono board-time">${slot.time}</span>
           </div>
-          <span class="slot-cap">${slotRes.winners.length}/${slot.capacity}팀 확정</span>
+          <span class="slot-cap">${confirmedList.length}/${slot.capacity}팀 확정</span>
         </div>
         <div class="board-winners-wrap">${rowsHtml}</div>
       `;
@@ -289,14 +298,14 @@
       : formatDateTime(settings.deadline);
 
     if (settings.isClosed) {
-      overallStatus.textContent = "기한 종료 · 배정 공개";
+      overallStatus.textContent = "접수 마감 · 명단 공개";
       overallStatus.classList.add("is-full");
       applicationView.classList.add("is-hidden");
       receiptView.classList.add("is-hidden");
       assignmentBoardView.classList.remove("is-hidden");
       renderAssignmentBoard();
     } else {
-      overallStatus.textContent = "접수 중 (중복 가능)";
+      overallStatus.textContent = "선착순 접수 중";
       overallStatus.classList.remove("is-full");
       assignmentBoardView.classList.add("is-hidden");
       if (receiptView.classList.contains("is-hidden")) {
