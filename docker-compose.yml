@@ -4,4 +4,9 @@ services:
     container_name: robot-nuri-booth
     ports:
       - "${APP_PORT:-8090}:80"
+    volumes:
+      - robot_nuri_data:/data
     restart: unless-stopped
+
+volumes:
+  robot_nuri_data:

@@ -1,30 +1,14 @@
 (() => {
   const {
-    TIME_SLOTS,
-    loadSettings,
-    saveSettings,
-    isDeadlinePassed,
-    loadRegistrations,
-    saveRegistrations,
-    loadAssignments,
-    saveAssignments,
-    clearAssignments,
-    getSlotById,
-    getSlotCount,
+    apiFetch,
+    adminFetch,
+    setAdminToken,
     formatDateTime,
     escapeHtml,
-    runRandomAssignment,
-    hasAdminPassword,
-    setAdminPassword,
-    verifyAdminPassword,
-    isAdminLoggedIn,
-    logoutAdmin,
     exportRegistrationsCSV,
   } = window.RobotNuri;
 
-  let registrations = loadRegistrations();
-  let settings = loadSettings();
-  let assignments = loadAssignments();
+  let dashboard = null;
 
   // Auth DOM
   const authGate = document.getElementById("auth-gate");
@@ -64,32 +48,37 @@
   const exportCsvBtn = document.getElementById("export-csv-btn");
   const resetAllBtn = document.getElementById("reset-all-btn");
 
-  function renderAuthState() {
-    if (isAdminLoggedIn()) {
-      authGate.classList.add("is-hidden");
-      adminDashboard.classList.remove("is-hidden");
-      populateSlotFilter();
-      refreshAll();
-      return;
-    }
+  async function renderAuthState() {
+    try {
+      const status = await adminFetch("/api/admin/auth-status");
+      if (status.authenticated) {
+        authGate.classList.add("is-hidden");
+        adminDashboard.classList.remove("is-hidden");
+        await loadDashboard();
+        return;
+      }
 
-    adminDashboard.classList.add("is-hidden");
-    authGate.classList.remove("is-hidden");
+      setAdminToken("");
+      adminDashboard.classList.add("is-hidden");
+      authGate.classList.remove("is-hidden");
 
-    if (!hasAdminPassword()) {
-      setupForm.classList.remove("is-hidden");
-      loginForm.classList.add("is-hidden");
-      setupPw.focus();
-    } else {
-      setupForm.classList.add("is-hidden");
-      loginForm.classList.remove("is-hidden");
-      loginPw.focus();
+      if (!status.hasPassword) {
+        setupForm.classList.remove("is-hidden");
+        loginForm.classList.add("is-hidden");
+        setupPw.focus();
+      } else {
+        setupForm.classList.add("is-hidden");
+        loginForm.classList.remove("is-hidden");
+        loginPw.focus();
+      }
+    } catch (err) {
+      alert(err.message || "서버 연결에 실패했습니다.");
     }
   }
 
   function populateSlotFilter() {
-    if (slotFilter.options.length > 1) return;
-    TIME_SLOTS.forEach((slot) => {
+    if (!dashboard || slotFilter.options.length > 1) return;
+    dashboard.slots.forEach((slot) => {
       const opt = document.createElement("option");
       opt.value = slot.id;
       opt.textContent = `${slot.label} (${slot.time})`;
@@ -97,11 +86,18 @@
     });
   }
 
+  function getSlotById(slotId) {
+    if (!dashboard) return null;
+    return dashboard.slots.find((s) => s.id === slotId) || null;
+  }
+
   function getAssignmentStatusMap() {
     const map = new Map();
-    if (!assignments || !assignments.slots) return map;
+    if (!dashboard || !dashboard.assignments || !dashboard.assignments.slots) {
+      return map;
+    }
 
-    Object.values(assignments.slots).forEach((slotRes) => {
+    Object.values(dashboard.assignments.slots).forEach((slotRes) => {
       (slotRes.winners || []).forEach((w) => {
         map.set(w.id, { status: "win", label: "당첨" });
       });
@@ -115,37 +111,29 @@
   }
 
   function renderStats() {
+    const { registrations, settings, assignments } = dashboard;
     const totalTeams = registrations.length;
     const totalPeople = registrations.reduce(
       (sum, r) => sum + (Array.isArray(r.participants) ? r.participants.length : 1),
       0
     );
     const checkedTeams = registrations.filter((r) => Boolean(r.checkedIn)).length;
-    const closed = isDeadlinePassed(settings);
 
     statTeams.textContent = `${totalTeams}건`;
     statPeople.textContent = `${totalPeople}명`;
     statChecked.textContent = `${checkedTeams}건`;
     statAssign.textContent = assignments
       ? `${assignments.totalWinners}팀 배정`
-      : closed
+      : settings.isClosed
       ? "마감됨"
       : "접수 중";
   }
 
   function renderLotterySection() {
-    settings = loadSettings();
-    assignments = loadAssignments();
-    const closed = isDeadlinePassed(settings);
-
-    if (closed && !assignments) {
-      assignments = runRandomAssignment(registrations);
-      saveAssignments(assignments);
-    }
-
+    const { settings, assignments } = dashboard;
     deadlineInput.value = settings.deadline || "";
 
-    if (closed) {
+    if (settings.isClosed) {
       lotteryPill.textContent = "마감 · 배정 공개 중";
       lotteryPill.classList.add("is-full");
       lotteryStatusDesc.textContent =
@@ -177,8 +165,8 @@
     const activeSlot = slotFilter.value;
     adminSlotGrid.innerHTML = "";
 
-    TIME_SLOTS.forEach((slot) => {
-      const used = getSlotCount(registrations, slot.id);
+    dashboard.slots.forEach((slot) => {
+      const used = dashboard.registrations.filter((r) => r.slotId === slot.id).length;
       const isOver = used > slot.capacity;
       const isSelected = activeSlot === slot.id;
 
@@ -211,7 +199,7 @@
     const slotVal = slotFilter.value;
     const modeVal = modeFilter.value;
 
-    return registrations.filter((entry) => {
+    return dashboard.registrations.filter((entry) => {
       if (slotVal !== "all" && entry.slotId !== slotVal) return false;
       if (modeVal !== "all" && entry.mode !== modeVal) return false;
       if (q) {
@@ -230,7 +218,7 @@
   function renderTable() {
     const rows = getFilteredList();
     const statusMap = getAssignmentStatusMap();
-    listCountDesc.textContent = `표시 ${rows.length}건 / 전체 ${registrations.length}건`;
+    listCountDesc.textContent = `표시 ${rows.length}건 / 전체 ${dashboard.registrations.length}건`;
 
     if (rows.length === 0) {
       adminTbody.innerHTML =
@@ -282,12 +270,27 @@
       .join("");
   }
 
-  function refreshAll() {
-    registrations = loadRegistrations();
+  function applyDashboardData(data) {
+    dashboard = data;
+    populateSlotFilter();
     renderLotterySection();
     renderStats();
     renderSlotOverview();
     renderTable();
+  }
+
+  async function loadDashboard() {
+    try {
+      const data = await adminFetch("/api/admin/dashboard");
+      applyDashboardData(data);
+    } catch (err) {
+      if (err.status === 401) {
+        setAdminToken("");
+        renderAuthState();
+      } else {
+        alert(err.message);
+      }
+    }
   }
 
   // Auth Events
@@ -308,75 +311,91 @@
       return;
     }
 
-    await setAdminPassword(pw);
-    setupForm.reset();
-    renderAuthState();
+    try {
+      const res = await apiFetch("/api/admin/setup", {
+        method: "POST",
+        body: JSON.stringify({ password: pw }),
+      });
+      setAdminToken(res.token);
+      setupForm.reset();
+      await renderAuthState();
+    } catch (err) {
+      setupError.textContent = err.message;
+    }
   });
 
   loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     loginError.textContent = "";
-    const ok = await verifyAdminPassword(loginPw.value);
-    if (!ok) {
-      loginError.textContent = "암호가 올바르지 않습니다.";
+    try {
+      const res = await apiFetch("/api/admin/login", {
+        method: "POST",
+        body: JSON.stringify({ password: loginPw.value }),
+      });
+      setAdminToken(res.token);
+      loginForm.reset();
+      await renderAuthState();
+    } catch (err) {
+      loginError.textContent = err.message;
       loginPw.select();
-      return;
     }
-    loginForm.reset();
-    renderAuthState();
   });
 
-  logoutBtn.addEventListener("click", () => {
-    logoutAdmin();
+  logoutBtn.addEventListener("click", async () => {
+    try {
+      await adminFetch("/api/admin/logout", { method: "POST" });
+    } catch {
+      // ignore
+    }
+    setAdminToken("");
     renderAuthState();
   });
 
   // Lottery & Deadline Events
-  saveDeadlineBtn.addEventListener("click", () => {
+  saveDeadlineBtn.addEventListener("click", async () => {
     if (!deadlineInput.value) {
       alert("마감 기한을 선택해 주세요.");
       return;
     }
-    settings = {
-      ...settings,
-      deadline: deadlineInput.value,
-    };
-    saveSettings(settings);
-    if (!isDeadlinePassed(settings)) {
-      clearAssignments();
+    try {
+      const data = await adminFetch("/api/admin/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ deadline: deadlineInput.value }),
+      });
+      applyDashboardData(data);
+      alert("신청 마감 기한이 저장되었습니다.");
+    } catch (err) {
+      alert(err.message);
     }
-    refreshAll();
-    alert("신청 마감 기한이 저장되었습니다.");
   });
 
-  runLotteryBtn.addEventListener("click", () => {
-    if (registrations.length === 0) {
+  runLotteryBtn.addEventListener("click", async () => {
+    if (!dashboard || dashboard.registrations.length === 0) {
       alert("신청 내역이 없어 배정할 수 없습니다.");
       return;
     }
-    if (assignments && !confirm("랜덤 배정을 다시 추첨할까요? 기존 배정 결과는 덮어씌워집니다.")) {
+    if (
+      dashboard.assignments &&
+      !confirm("랜덤 배정을 다시 추첨할까요? 기존 배정 결과는 덮어씌워집니다.")
+    ) {
       return;
     }
-
-    settings = { ...settings, manualClosed: true };
-    saveSettings(settings);
-    assignments = runRandomAssignment(registrations);
-    saveAssignments(assignments);
-    refreshAll();
+    try {
+      const data = await adminFetch("/api/admin/lottery/run", { method: "POST" });
+      applyDashboardData(data);
+    } catch (err) {
+      alert(err.message);
+    }
   });
 
-  reopenBtn.addEventListener("click", () => {
+  reopenBtn.addEventListener("click", async () => {
     if (!confirm("배정 결과를 초기화하고 접수를 재개할까요?")) return;
-    settings = { ...settings, manualClosed: false };
-    if (isDeadlinePassed(settings)) {
-      const next = new Date(Date.now() + 2 * 60 * 60 * 1000);
-      const pad = (n) => String(n).padStart(2, "0");
-      settings.deadline = `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}T${pad(next.getHours())}:${pad(next.getMinutes())}`;
+    try {
+      const data = await adminFetch("/api/admin/lottery/reopen", { method: "POST" });
+      applyDashboardData(data);
+    } catch (err) {
+      alert(err.message);
     }
-    saveSettings(settings);
-    clearAssignments();
-    assignments = null;
-    refreshAll();
   });
 
   // Table Events
@@ -393,15 +412,19 @@
     renderTable();
   });
 
-  adminTbody.addEventListener("click", (e) => {
+  adminTbody.addEventListener("click", async (e) => {
     const toggleBtn = e.target.closest("[data-toggle-id]");
     if (toggleBtn) {
       const id = toggleBtn.dataset.toggleId;
-      registrations = registrations.map((r) =>
-        r.id === id ? { ...r, checkedIn: !r.checkedIn } : r
-      );
-      saveRegistrations(registrations);
-      refreshAll();
+      try {
+        const data = await adminFetch(
+          `/api/admin/registrations/${encodeURIComponent(id)}/checkin`,
+          { method: "PATCH" }
+        );
+        applyDashboardData(data);
+      } catch (err) {
+        alert(err.message);
+      }
       return;
     }
 
@@ -409,29 +432,34 @@
     if (delBtn) {
       const id = delBtn.dataset.delId;
       if (!confirm("이 신청 내역을 삭제할까요?")) return;
-      registrations = registrations.filter((r) => r.id !== id);
-      saveRegistrations(registrations);
-      refreshAll();
+      try {
+        const data = await adminFetch(
+          `/api/admin/registrations/${encodeURIComponent(id)}`,
+          { method: "DELETE" }
+        );
+        applyDashboardData(data);
+      } catch (err) {
+        alert(err.message);
+      }
     }
   });
 
   exportCsvBtn.addEventListener("click", () => {
-    exportRegistrationsCSV(registrations);
+    if (dashboard) {
+      exportRegistrationsCSV(dashboard.registrations, dashboard.slots);
+    }
   });
 
-  resetAllBtn.addEventListener("click", () => {
-    if (registrations.length === 0 && !assignments) return;
-    if (!confirm("저장된 모든 신청 내역과 배정 결과를 삭제할까요?")) return;
-    registrations = [];
-    saveRegistrations(registrations);
-    clearAssignments();
-    assignments = null;
-    refreshAll();
-  });
-
-  window.addEventListener("storage", () => {
-    if (isAdminLoggedIn()) {
-      refreshAll();
+  resetAllBtn.addEventListener("click", async () => {
+    if (!dashboard || (dashboard.registrations.length === 0 && !dashboard.assignments)) {
+      return;
+    }
+    if (!confirm("서버 DB에 저장된 모든 신청 내역과 배정 결과를 삭제할까요?")) return;
+    try {
+      const data = await adminFetch("/api/admin/registrations", { method: "DELETE" });
+      applyDashboardData(data);
+    } catch (err) {
+      alert(err.message);
     }
   });
 

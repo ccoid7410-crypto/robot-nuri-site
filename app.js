@@ -1,23 +1,9 @@
 (() => {
-  const {
-    TIME_SLOTS,
-    loadSettings,
-    isDeadlinePassed,
-    loadRegistrations,
-    saveRegistrations,
-    loadAssignments,
-    saveAssignments,
-    getSlotById,
-    getSlotCount,
-    formatDateTime,
-    escapeHtml,
-    runRandomAssignment,
-  } = window.RobotNuri;
+  const { apiFetch, formatDateTime, escapeHtml } = window.RobotNuri;
 
-  let registrations = loadRegistrations();
-  let settings = loadSettings();
+  let serverState = null;
   let selectedSlotId = null;
-  let lastCreatedId = null;
+  let lastCreated = null; // { id, cancelToken }
 
   // DOM
   const applicationView = document.getElementById("application-view");
@@ -26,6 +12,7 @@
   const metaDeadline = document.getElementById("meta-deadline");
 
   const form = document.getElementById("booth-form");
+  const submitBtn = document.getElementById("submit-btn");
   const slotGrid = document.getElementById("slot-grid");
   const slotError = document.getElementById("slot-error");
   const formError = document.getElementById("form-error");
@@ -55,21 +42,17 @@
     return checked ? checked.value : "single";
   }
 
-  function getNextTicketNumber() {
-    if (registrations.length === 0) return "#RN-001";
-    const maxNum = registrations.reduce((max, item) => {
-      const num = parseInt(String(item.ticketNo || "").replace(/\D/g, ""), 10);
-      return Number.isFinite(num) && num > max ? num : max;
-    }, 0);
-    return `#RN-${String(maxNum + 1).padStart(3, "0")}`;
+  function getSlotById(slotId) {
+    if (!serverState || !serverState.slots) return null;
+    return serverState.slots.find((s) => s.id === slotId) || null;
   }
 
   function renderSlots() {
+    if (!serverState) return;
     slotGrid.innerHTML = "";
 
-    TIME_SLOTS.forEach((slot) => {
-      const used = getSlotCount(registrations, slot.id);
-      const isOver = used > slot.capacity;
+    serverState.slots.forEach((slot) => {
+      const isOver = slot.used > slot.capacity;
 
       const btn = document.createElement("button");
       btn.type = "button";
@@ -84,7 +67,7 @@
           <span class="slot-time">${slot.time}</span>
         </span>
         <span class="slot-cap ${isOver ? "is-lottery" : ""}">
-          ${used}/${slot.capacity}팀${isOver ? " · 추첨" : ""}
+          ${slot.used}/${slot.capacity}팀${isOver ? " · 추첨" : ""}
         </span>
       `;
 
@@ -98,7 +81,7 @@
       slotGrid.appendChild(btn);
     });
 
-    totalCountEl.textContent = String(registrations.length);
+    totalCountEl.textContent = String(serverState.totalCount || 0);
   }
 
   function syncPartyModeUI() {
@@ -134,11 +117,6 @@
   function validateForm() {
     slotError.textContent = "";
     formError.textContent = "";
-
-    if (isDeadlinePassed(settings)) {
-      renderPageState();
-      return false;
-    }
 
     if (!selectedSlotId) {
       slotError.textContent = "체험할 시간대를 먼저 선택해 주세요.";
@@ -221,29 +199,24 @@
     receiptView.classList.remove("is-hidden");
   }
 
-  function resetToForm() {
+  async function resetToForm() {
     form.reset();
     selectedSlotId = null;
     syncPartyModeUI();
-    renderSlots();
-    updateSummary();
     receiptView.classList.add("is-hidden");
-    applicationView.classList.remove("is-hidden");
+    await fetchAndRenderState();
   }
 
   function renderAssignmentBoard() {
-    let assignments = loadAssignments();
-    if (!assignments) {
-      assignments = runRandomAssignment(registrations);
-      saveAssignments(assignments);
-    }
+    if (!serverState || !serverState.assignments) return;
+    const assignments = serverState.assignments;
 
     boardMeta.textContent = `배정 일시: ${formatDateTime(assignments.createdAt)} · 총 ${assignments.totalApplications}건 신청 중 ${assignments.totalWinners}팀 당첨 (1인 최대 1회)`;
 
     const query = boardSearch.value.trim().toLowerCase();
     boardSlotsList.innerHTML = "";
 
-    TIME_SLOTS.forEach((slot) => {
+    serverState.slots.forEach((slot) => {
       const slotRes = assignments.slots[slot.id] || { winners: [], waitlisted: [] };
       const winners = slotRes.winners.filter((entry) => {
         if (!query) return true;
@@ -263,7 +236,10 @@
           : winners
               .map((entry) => {
                 const names = (entry.participants || [])
-                  .map((p) => `<span class="mono">${escapeHtml(p.studentId)}</span> ${escapeHtml(p.name)}`)
+                  .map(
+                    (p) =>
+                      `<span class="mono">${escapeHtml(p.studentId)}</span> ${escapeHtml(p.name)}`
+                  )
                   .join(" / ");
                 return `
                   <div class="board-winner-row">
@@ -291,14 +267,14 @@
   }
 
   function renderPageState() {
-    settings = loadSettings();
-    registrations = loadRegistrations();
-    totalCountEl.textContent = String(registrations.length);
+    if (!serverState) return;
+    const { settings, totalCount } = serverState;
+    totalCountEl.textContent = String(totalCount || 0);
     metaDeadline.textContent = settings.manualClosed
       ? "마감됨"
       : formatDateTime(settings.deadline);
 
-    if (isDeadlinePassed(settings)) {
+    if (settings.isClosed) {
       overallStatus.textContent = "기한 종료 · 배정 공개";
       overallStatus.classList.add("is-full");
       applicationView.classList.add("is-hidden");
@@ -317,11 +293,20 @@
     }
   }
 
+  async function fetchAndRenderState() {
+    try {
+      serverState = await apiFetch("/api/state");
+      renderPageState();
+    } catch (err) {
+      formError.textContent = err.message || "서버 상태를 불러오지 못했습니다.";
+    }
+  }
+
   modeRadios.forEach((radio) => {
     radio.addEventListener("change", syncPartyModeUI);
   });
 
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!validateForm()) return;
 
@@ -336,41 +321,46 @@
       });
     }
 
-    const newEntry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      ticketNo: getNextTicketNumber(),
-      slotId: selectedSlotId,
-      mode,
-      participants,
-      checkedIn: false,
-      createdAt: new Date().toISOString(),
-    };
-
-    registrations.push(newEntry);
-    saveRegistrations(registrations);
-    lastCreatedId = newEntry.id;
-
-    renderSlots();
-    showReceipt(newEntry);
+    submitBtn.disabled = true;
+    try {
+      const res = await apiFetch("/api/registrations", {
+        method: "POST",
+        body: JSON.stringify({
+          slotId: selectedSlotId,
+          mode,
+          participants,
+        }),
+      });
+      lastCreated = { id: res.entry.id, cancelToken: res.cancelToken };
+      await fetchAndRenderState();
+      showReceipt(res.entry);
+    } catch (err) {
+      formError.textContent = err.message;
+      await fetchAndRenderState();
+    } finally {
+      submitBtn.disabled = false;
+    }
   });
 
   newApplyBtn.addEventListener("click", resetToForm);
 
-  cancelThisBtn.addEventListener("click", () => {
-    if (!lastCreatedId) return;
+  cancelThisBtn.addEventListener("click", async () => {
+    if (!lastCreated) return;
     if (!confirm("방금 접수한 신청을 취소할까요?")) return;
-    registrations = registrations.filter((r) => r.id !== lastCreatedId);
-    saveRegistrations(registrations);
-    lastCreatedId = null;
-    resetToForm();
+    try {
+      await apiFetch(`/api/registrations/${encodeURIComponent(lastCreated.id)}`, {
+        method: "DELETE",
+        headers: { "X-Cancel-Token": lastCreated.cancelToken },
+      });
+      lastCreated = null;
+      await resetToForm();
+    } catch (err) {
+      alert(err.message);
+    }
   });
 
   boardSearch.addEventListener("input", renderAssignmentBoard);
 
-  window.addEventListener("storage", () => {
-    renderPageState();
-  });
-
   syncPartyModeUI();
-  renderPageState();
+  fetchAndRenderState();
 })();
