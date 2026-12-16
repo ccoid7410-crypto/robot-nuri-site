@@ -106,7 +106,25 @@ body {
 }
 
 .signup-meta {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.signup-meta > .meta-item {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.signup-meta > .meta-item:nth-child(-n + 2) {
+  flex: 0 0 50%;
+}
+
+.signup-meta > .meta-item:last-child {
+  min-width: max-content;
+}
+
+#meta-deadline {
+  white-space: nowrap;
 }
 
 .meta-item {
@@ -1202,9 +1220,6 @@ body {
   .admin-slot-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .signup-meta .meta-item:last-child {
-    grid-column: 1 / -1;
-  }
   .slot-grid,
   .mode-grid,
   .input-row {
@@ -1310,6 +1325,21 @@ body {
   }
   .admin-table td[data-label="관리"]::before {
     display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .signup-meta > .meta-item {
+    padding-inline: 5px;
+  }
+
+  .signup-meta dt {
+    white-space: nowrap;
+  }
+
+  .signup-meta dd {
+    font-size: 12.5px;
+    word-break: keep-all;
   }
 }
 
