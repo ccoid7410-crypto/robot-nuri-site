@@ -313,7 +313,7 @@ def api_create_registration(payload: RegistrationIn):
     with db_lock:
         settings = load_settings_dict()
         if settings["isClosed"]:
-            raise HTTPException(status_code=400, detail="신청 기한이 종료되었습니다.")
+            raise HTTPException(status_code=400, detail="신청이 마감됐어요.")
 
         # 선착순: 해당 회차 정원이 찼으면 거절 (db_lock 안이라 동시 신청에도 초과되지 않음)
         used = conn.execute(
@@ -321,11 +321,11 @@ def api_create_registration(payload: RegistrationIn):
         ).fetchone()["c"]
         capacity = get_capacities()[payload.slotId]
         if capacity == 0:
-            raise HTTPException(status_code=409, detail="이 시간대는 신청을 받지 않습니다. 다른 시간대를 선택해 주세요.")
+            raise HTTPException(status_code=409, detail="이 시간은 신청을 받지 않아요. 다른 시간을 골라 주세요.")
         if used >= capacity:
             raise HTTPException(
                 status_code=409,
-                detail=f"이 시간대는 선착순 정원({capacity}팀)이 모두 찼습니다. 다른 시간대를 선택해 주세요.",
+                detail=f"아쉽게도 이 시간은 방금 꽉 찼어요({capacity}팀). 다른 시간을 골라 주세요.",
             )
 
         # 1인 1회: 이미 다른 신청에 들어간 학번이면 거절
@@ -338,7 +338,7 @@ def api_create_registration(payload: RegistrationIn):
             if sid.lower() in taken:
                 raise HTTPException(
                     status_code=409,
-                    detail=f"학번 {sid}은(는) 이미 신청되어 있습니다. 1인 1회만 신청할 수 있습니다.",
+                    detail=f"학번 {sid}은 이미 신청돼 있어요. 한 사람당 한 번만 신청할 수 있어요.",
                 )
 
         rows = conn.execute("SELECT ticket_no FROM registrations").fetchall()

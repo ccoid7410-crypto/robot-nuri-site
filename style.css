@@ -13,10 +13,10 @@
   --ok-soft: #e9f5ee;
   --danger: #b93829;
   --danger-soft: #fdf0ee;
-  /* 웹폰트(Google Fonts): 본문 고운돋움, 제목 고운바탕, 숫자 IBM Plex Mono — 폰에서도 동일하게 보임 */
-  --sans: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  --serif: "Gowun Batang", "AppleMyungjo", "Batang", serif;
-  --mono: "IBM Plex Mono", "Gowun Dodum", ui-monospace, monospace;
+  /* 웹폰트: 모든 글자를 Pretendard(평범한 고딕)로 — 폰에서도 동일하게 보임 */
+  --sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --serif: var(--sans);
+  --mono: var(--sans);
 }
 
 h1,
@@ -1128,4 +1128,212 @@ body {
   .admin-table td[data-label="관리"]::before {
     display: none;
   }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   글래스(유리) 테마 — 이 블록만 지우면 이전 종이 서식 디자인으로 돌아감
+   ═══════════════════════════════════════════════════════════ */
+:root {
+  --surface: rgba(255, 255, 255, 0.55);
+  --surface-muted: rgba(255, 255, 255, 0.32);
+  --line: rgba(26, 25, 23, 0.12);
+  --line-strong: rgba(26, 25, 23, 0.85);
+  --accent-soft: rgba(219, 231, 255, 0.7);
+  --ok-soft: rgba(222, 245, 232, 0.75);
+  --danger-soft: rgba(255, 232, 228, 0.75);
+}
+
+/* 유리 효과는 뒤에 색이 있어야 보이므로 은은한 파스텔 배경을 깔아 둔다 (폰에서도 고정되게 ::before 사용) */
+html,
+body {
+  background: #eef0f6;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(40vmax 40vmax at 12% 8%, rgba(120, 160, 255, 0.55), transparent 70%),
+    radial-gradient(38vmax 38vmax at 92% 22%, rgba(255, 170, 200, 0.5), transparent 70%),
+    radial-gradient(45vmax 45vmax at 70% 95%, rgba(140, 230, 200, 0.45), transparent 70%),
+    radial-gradient(35vmax 35vmax at 5% 85%, rgba(255, 214, 140, 0.45), transparent 70%),
+    #eef0f6;
+}
+
+/* 큰 카드: 붙여준 .glass-card 스타일 (크기 고정만 제외) */
+.sheet-header,
+.form-section,
+.submit-bar,
+.receipt-card,
+.auth-card,
+.my-regs,
+.admin-dialog {
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 20px 10px rgba(255, 255, 255, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+/* 윗변·왼변 빛 반사 */
+.sheet-header::before,
+.form-section::before,
+.submit-bar::before,
+.receipt-card::before,
+.auth-card::before,
+.my-regs::before,
+.admin-dialog::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.8), transparent);
+  pointer-events: none;
+}
+
+.sheet-header::after,
+.form-section::after,
+.submit-bar::after,
+.receipt-card::after,
+.auth-card::after,
+.my-regs::after,
+.admin-dialog::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 100%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.8), transparent, rgba(255, 255, 255, 0.3));
+  pointer-events: none;
+}
+
+.my-regs {
+  border-color: rgba(29, 78, 216, 0.35);
+}
+
+/* 카드 안 요소들: 둥글고 반투명하게 */
+.slot-btn,
+.mode-card,
+.participant-box,
+.admin-slot-card,
+.capacity-item,
+.board-slot-block,
+.meta-grid,
+.table-wrap,
+.receipt-note,
+.lottery-summary {
+  border-radius: 14px;
+}
+
+.meta-grid {
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.slot-btn,
+.mode-card,
+.admin-slot-card,
+.capacity-item,
+.board-slot-block {
+  background: rgba(255, 255, 255, 0.5);
+  border-color: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 2px 10px rgba(30, 40, 80, 0.06);
+}
+
+.slot-btn:disabled {
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: none;
+}
+
+.participant-box {
+  background: rgba(255, 255, 255, 0.4);
+  border-color: rgba(255, 255, 255, 0.75);
+}
+
+.receipt-row,
+.board-winner-row {
+  border-bottom-color: var(--line);
+}
+
+.is-checked-row {
+  background: var(--ok-soft);
+}
+
+.field input,
+.admin-search,
+.admin-controls select,
+.capacity-bulk input,
+.capacity-item input,
+.deadline-field input {
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.btn-primary,
+.btn-secondary,
+.btn-danger-outline,
+.btn-small,
+.slot-cap,
+.mode-badge,
+.status-pill,
+.step-num,
+.ticket-no,
+.badge-win,
+.badge-lose,
+.badge-wait {
+  border-radius: 999px;
+}
+
+.btn-primary {
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(26, 25, 23, 0.22);
+}
+
+.btn-secondary,
+.btn-danger-outline,
+.btn-small {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.step-num {
+  color: #fff;
+}
+
+/* 폰 관리자 명단 카드도 같은 결로 */
+@media (max-width: 600px) {
+  .admin-table tr {
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.5);
+    border-color: rgba(255, 255, 255, 0.7);
+  }
+}
+
+/* 유리 효과를 지원하지 않는 브라우저는 조금 더 불투명하게 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sheet-header,
+  .form-section,
+  .submit-bar,
+  .receipt-card,
+  .auth-card,
+  .my-regs,
+  .admin-dialog {
+    background: rgba(255, 255, 255, 0.82);
+  }
+}
+
+/* 숫자(시간·접수번호)는 폭을 맞춰 줄이 흔들리지 않게 */
+body {
+  font-variant-numeric: tabular-nums;
 }

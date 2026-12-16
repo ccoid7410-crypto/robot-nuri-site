@@ -92,7 +92,7 @@
     if (!visible) return;
 
     myRegsBox.innerHTML = `
-      <span class="my-regs-title">이 기기에서 신청한 내역</span>
+      <span class="my-regs-title">이 기기에서 한 신청</span>
       <div class="my-regs-list">
         ${list
           .map((r) => {
@@ -120,7 +120,7 @@
         // 관리자가 삭제했거나 DB가 초기화된 신청
         forgetReg(id);
         renderMyRegs();
-        if (!silent) alert("이 신청 내역은 더 이상 존재하지 않아 기기에서 지웠습니다.");
+        if (!silent) alert("이 신청은 더 이상 없어서 이 기기에서도 지웠어요.");
       } else if (!silent) {
         alert(err.message);
       }
@@ -145,7 +145,7 @@
     const selected = getSlotById(selectedSlotId);
     if (selected && selected.used >= selected.capacity) {
       selectedSlotId = null;
-      slotError.textContent = `${selected.label}은(는) 방금 정원이 찼습니다. 다른 시간대를 선택해 주세요.`;
+      slotError.textContent = `${selected.label}이 방금 꽉 찼어요. 다른 시간을 골라 주세요.`;
     }
 
     serverState.slots.forEach((slot) => {
@@ -183,7 +183,7 @@
     // 모든 회차가 찼으면 신청 버튼을 막고 안내
     const allFull = serverState.slots.every((s) => s.used >= s.capacity);
     if (allFull) {
-      slotError.textContent = "모든 시간대의 정원이 찼습니다. 취소 자리가 생기면 다시 열립니다.";
+      slotError.textContent = "지금은 모든 시간이 꽉 찼어요. 취소 자리가 생기면 다시 열려요.";
     } else if (slotError.textContent.startsWith("모든 시간대")) {
       slotError.textContent = "";
     }
@@ -198,7 +198,7 @@
     const mode = getPartyMode();
     const isPair = mode === "pair";
 
-    p1Legend.textContent = isPair ? "신청자 1 (대표)" : "참가자 정보";
+    p1Legend.textContent = isPair ? "대표 신청자" : "참가자";
     p2Box.classList.toggle("is-hidden", !isPair);
     p2Box.disabled = !isPair;
     p2IdInput.required = isPair;
@@ -215,10 +215,10 @@
 
   function updateSummary() {
     const slot = getSlotById(selectedSlotId);
-    const modeText = getPartyMode() === "pair" ? "2명 (페어)" : "1명 (개인)";
+    const modeText = getPartyMode() === "pair" ? "2명" : "1명";
 
     if (!slot) {
-      selectionSummary.innerHTML = `시간대를 선택해 주세요 · <strong>${modeText}</strong>`;
+      selectionSummary.innerHTML = `시간을 골라 주세요 · <strong>${modeText}</strong>`;
     } else {
       selectionSummary.innerHTML = `선택: <strong>${slot.label} (${slot.time})</strong> · <strong>${modeText}</strong>`;
     }
@@ -229,7 +229,7 @@
     formError.textContent = "";
 
     if (!selectedSlotId) {
-      slotError.textContent = "체험할 시간대를 먼저 선택해 주세요.";
+      slotError.textContent = "먼저 체험할 시간을 골라 주세요.";
       // 폰에서는 제출 버튼이 맨 아래라 메시지가 화면 밖에 있으므로 시간대 목록으로 이동
       slotGrid.scrollIntoView({ behavior: "smooth", block: "center" });
       return false;
@@ -240,13 +240,13 @@
     const mode = getPartyMode();
 
     if (!p1Id || !p1Name) {
-      formError.textContent = "참가자의 학번과 이름을 모두 입력해 주세요.";
+      formError.textContent = "학번과 이름을 모두 적어 주세요.";
       (!p1Id ? p1IdInput : p1NameInput).focus();
       return false;
     }
 
     if (!/^[A-Za-z0-9-]{3,12}$/.test(p1Id)) {
-      formError.textContent = "학번은 3~12자의 숫자 또는 영문으로 입력해 주세요.";
+      formError.textContent = "학번은 숫자(또는 영문) 3~12자로 적어 주세요.";
       p1IdInput.focus();
       return false;
     }
@@ -256,19 +256,19 @@
       const p2Name = p2NameInput.value.trim();
 
       if (!p2Id || !p2Name) {
-        formError.textContent = "페어 동반자(참가자 2)의 학번과 이름을 모두 입력해 주세요.";
+        formError.textContent = "함께하는 친구의 학번과 이름도 적어 주세요.";
         (!p2Id ? p2IdInput : p2NameInput).focus();
         return false;
       }
 
       if (!/^[A-Za-z0-9-]{3,12}$/.test(p2Id)) {
-        formError.textContent = "참가자 2의 학번은 3~12자의 숫자 또는 영문으로 입력해 주세요.";
+        formError.textContent = "친구의 학번은 숫자(또는 영문) 3~12자로 적어 주세요.";
         p2IdInput.focus();
         return false;
       }
 
       if (p1Id.toLowerCase() === p2Id.toLowerCase()) {
-        formError.textContent = "두 참가자의 학번이 같습니다. 서로 다른 학번을 입력해 주세요.";
+        formError.textContent = "두 사람의 학번이 같아요. 다시 확인해 주세요.";
         p2IdInput.focus();
         return false;
       }
@@ -285,7 +285,7 @@
       .map(
         (p, idx) => `
         <div class="receipt-row">
-          <dt>${entry.mode === "pair" ? `참가자 ${idx + 1}` : "참가자"}</dt>
+          <dt>${entry.mode === "pair" ? (idx === 0 ? "대표 신청자" : "함께하는 친구") : "참가자"}</dt>
           <dd>${escapeHtml(p.studentId)} · ${escapeHtml(p.name)}</dd>
         </div>`
       )
@@ -297,12 +297,12 @@
         <dd>${slot ? `${slot.label} (${slot.time})` : entry.slotId}</dd>
       </div>
       <div class="receipt-row">
-        <dt>신청 구분</dt>
-        <dd>${entry.mode === "pair" ? "2명 · 페어 신청" : "1명 · 개인 신청"}</dd>
+        <dt>인원</dt>
+        <dd>${entry.mode === "pair" ? "2명 (한 팀)" : "1명"}</dd>
       </div>
       ${participantRows}
       <div class="receipt-row">
-        <dt>접수 시각</dt>
+        <dt>신청 시각</dt>
         <dd>${formatDateTime(entry.createdAt)}</dd>
       </div>
     `;
@@ -329,7 +329,7 @@
     const board = serverState.board;
     const confirmedTotal = Object.values(board).reduce((sum, list) => sum + list.length, 0);
 
-    boardMeta.textContent = `회차별 선착순 접수 결과 · 총 ${confirmedTotal}팀 확정 (1인 1회)`;
+    boardMeta.textContent = `신청이 마감됐어요 · 총 ${confirmedTotal}팀 확정`;
 
     const query = boardSearch.value.trim().toLowerCase();
     boardSlotsList.innerHTML = "";
@@ -350,7 +350,7 @@
 
       const rowsHtml =
         winners.length === 0
-          ? `<div class="board-empty">${query ? "검색 결과 없음" : "신청한 팀이 없습니다."}</div>`
+          ? `<div class="board-empty">${query ? "찾는 이름이 없어요" : "신청한 팀이 없어요."}</div>`
           : winners
               .map((entry) => {
                 const names = (entry.participants || [])
@@ -393,7 +393,7 @@
       : formatDateTime(settings.deadline);
 
     if (settings.isClosed) {
-      overallStatus.textContent = "접수 마감 · 명단 공개";
+      overallStatus.textContent = "신청 마감";
       overallStatus.classList.add("is-full");
       applicationView.classList.add("is-hidden");
       receiptView.classList.add("is-hidden");
@@ -401,7 +401,7 @@
       renderAssignmentBoard();
     } else {
       const allFull = serverState.slots.every((s) => s.used >= s.capacity);
-      overallStatus.textContent = allFull ? "전 회차 마감" : "선착순 접수 중";
+      overallStatus.textContent = allFull ? "모든 시간 마감" : "선착순 접수 중";
       overallStatus.classList.toggle("is-full", allFull);
       assignmentBoardView.classList.add("is-hidden");
       if (receiptView.classList.contains("is-hidden")) {
@@ -466,7 +466,7 @@
       (selectedSlotId ? formError : slotGrid).scrollIntoView({ behavior: "smooth", block: "center" });
     } finally {
       submitting = false;
-      submitBtn.textContent = "신청 완료하기";
+      submitBtn.textContent = "신청하기";
       renderSlots(); // 버튼 활성 상태(전 회차 마감 여부 포함) 다시 계산
     }
   });
@@ -475,7 +475,7 @@
 
   cancelThisBtn.addEventListener("click", async () => {
     if (!lastCreated) return;
-    if (!confirm("이 신청을 취소할까요? 취소하면 자리가 다른 사람에게 넘어갑니다.")) return;
+    if (!confirm("이 신청을 취소할까요? 취소하면 자리가 다른 사람에게 넘어가요.")) return;
     try {
       await apiFetch(`/api/registrations/${encodeURIComponent(lastCreated.id)}`, {
         method: "DELETE",

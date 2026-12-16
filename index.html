@@ -5,15 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>로봇누리 부스 체험 신청</title>
   <meta name="description" content="로봇누리 부스 체험 회차별 선착순 신청" />
-  <meta name="theme-color" content="#f4f1ea" />
+  <meta name="theme-color" content="#eef0f6" />
   <meta property="og:title" content="로봇누리 부스 체험 신청" />
-  <meta property="og:description" content="원하는 시간대를 골라 1명 또는 2명(페어)으로 신청하세요. 회차별 선착순 · 1인 1회" />
+  <meta property="og:description" content="원하는 시간을 골라 혼자 또는 친구와 둘이 신청하세요. 회차별 선착순, 한 사람당 한 번." />
   <meta property="og:type" content="website" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect x=%2730%27 y=%274%27 width=%274%27 height=%2710%27 fill=%27%231a1917%27/%3E%3Ccircle cx=%2732%27 cy=%274%27 r=%274%27 fill=%27%231d4ed8%27/%3E%3Crect x=%278%27 y=%2714%27 width=%2748%27 height=%2742%27 rx=%2710%27 fill=%27%231a1917%27/%3E%3Ccircle cx=%2723%27 cy=%2733%27 r=%276%27 fill=%27%23fcfbf8%27/%3E%3Ccircle cx=%2741%27 cy=%2733%27 r=%276%27 fill=%27%23fcfbf8%27/%3E%3Crect x=%2722%27 y=%2745%27 width=%2720%27 height=%274%27 rx=%272%27 fill=%27%23fcfbf8%27/%3E%3C/svg%3E" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
-  <link rel="stylesheet" href="./style.css?v=13" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <link rel="stylesheet" href="./style.css?v=15" />
 </head>
 <body>
   <div class="page-wrap">
@@ -24,8 +23,8 @@
       </div>
       <h1>로봇누리 부스 체험 신청서</h1>
       <p class="subtitle">
-        원하는 시간대를 고른 뒤, 1명(개인) 또는 2명(페어)으로 신청해 주세요.
-        회차별 선착순으로 접수되며, 정원이 차면 해당 회차는 마감됩니다. (1인 1회 신청)
+        원하는 시간을 골라 혼자 또는 친구와 둘이 신청하세요.
+        회차마다 선착순이라 자리가 다 차면 마감돼요. 한 사람당 한 번만 신청할 수 있어요.
       </p>
 
       <dl class="meta-grid">
@@ -34,15 +33,15 @@
           <dd>로봇누리</dd>
         </div>
         <div class="meta-item">
-          <dt>신청 방식</dt>
+          <dt>접수 방식</dt>
           <dd>회차별 선착순</dd>
         </div>
         <div class="meta-item">
-          <dt>신청 제한</dt>
+          <dt>신청 횟수</dt>
           <dd>1인 1회</dd>
         </div>
         <div class="meta-item">
-          <dt>신청 기한</dt>
+          <dt>신청 마감</dt>
           <dd id="meta-deadline">-</dd>
         </div>
       </dl>
@@ -57,8 +56,8 @@
           <div class="section-head">
             <span class="step-num">01</span>
             <div>
-              <h2 id="sec-time">시간대 선택</h2>
-              <p class="section-desc">참여 가능한 시간대를 하나 선택하세요.</p>
+              <h2 id="sec-time">시간 고르기</h2>
+              <p class="section-desc">참여할 수 있는 시간을 하나 골라 주세요.</p>
             </div>
           </div>
 
@@ -73,8 +72,8 @@
           <div class="section-head">
             <span class="step-num">02</span>
             <div>
-              <h2 id="sec-mode">신청 인원</h2>
-              <p class="section-desc">혼자 신청하거나 2명이 페어로 함께 신청할 수 있습니다.</p>
+              <h2 id="sec-mode">몇 명이 할까요?</h2>
+              <p class="section-desc">혼자 해도 되고, 친구와 둘이 한 팀으로 해도 돼요.</p>
             </div>
           </div>
 
@@ -83,10 +82,10 @@
               <input type="radio" name="partyMode" id="mode-single" value="single" checked />
               <div class="mode-body">
                 <div class="mode-title">
-                  <span>1명 · 개인 신청</span>
+                  <span>혼자 할게요</span>
                   <span class="mode-badge">1인</span>
                 </div>
-                <p class="mode-desc">혼자서 부스 체험에 참여합니다.</p>
+                <p class="mode-desc">1명이 체험해요.</p>
               </div>
             </label>
 
@@ -94,10 +93,10 @@
               <input type="radio" name="partyMode" id="mode-pair" value="pair" />
               <div class="mode-body">
                 <div class="mode-title">
-                  <span>2명 · 페어 신청</span>
+                  <span>둘이 할게요</span>
                   <span class="mode-badge">2인 1팀</span>
                 </div>
-                <p class="mode-desc">두 명이 한 팀(페어)으로 함께 체험합니다.</p>
+                <p class="mode-desc">2명이 한 팀으로 같이 체험해요.</p>
               </div>
             </label>
           </div>
@@ -108,8 +107,8 @@
           <div class="section-head">
             <span class="step-num">03</span>
             <div>
-              <h2 id="sec-info">참가자 정보</h2>
-              <p class="section-desc" id="info-desc">학번과 이름을 정확히 입력해 주세요.</p>
+              <h2 id="sec-info">누가 참여하나요?</h2>
+              <p class="section-desc" id="info-desc">현장에서 확인하니 학번과 이름을 정확히 적어 주세요.</p>
             </div>
           </div>
 
@@ -148,7 +147,7 @@
 
             <!-- 참가자 2 (페어 선택 시 표시) -->
             <fieldset class="participant-box is-hidden" id="p2-box" disabled>
-              <legend>페어 동반자 (참가자 2)</legend>
+              <legend>함께하는 친구</legend>
               <div class="input-row">
                 <div class="field">
                   <label for="p2-id">학번</label>
@@ -182,10 +181,10 @@
         <!-- 제출 영역 -->
         <div class="submit-bar">
           <div class="selection-summary" id="selection-summary">
-            시간대를 선택해 주세요.
+            시간을 골라 주세요.
           </div>
           <button type="submit" class="btn-primary" id="submit-btn">
-            신청 완료하기
+            신청하기
           </button>
         </div>
       </form>
@@ -195,7 +194,7 @@
     <section id="receipt-view" class="receipt-card is-hidden" aria-live="polite">
       <div class="receipt-head">
         <div>
-          <span class="receipt-kicker">접수 완료</span>
+          <span class="receipt-kicker">신청 완료</span>
           <h2>로봇누리 체험 접수증</h2>
         </div>
         <span class="ticket-no" id="receipt-ticket">#RN-001</span>
@@ -208,12 +207,12 @@
       </dl>
 
       <div class="receipt-note">
-        체험 시작 5분 전까지 로봇누리 부스 앞으로 모여주세요.<br />이 접수증은 이 기기에 저장되어, 이 페이지에 다시 들어오면 볼 수 있어요.
+        체험 시작 5분 전까지 로봇누리 부스 앞으로 와 주세요.<br />이 접수증은 이 기기에 저장돼서, 다시 들어오면 언제든 볼 수 있어요.
       </div>
 
       <div class="receipt-actions">
         <button type="button" class="btn-secondary" id="new-apply-btn">
-          다른 사람 신청하기
+          다른 사람도 신청하기
         </button>
         <button type="button" class="btn-danger-outline" id="cancel-this-btn">
           신청 취소
@@ -226,9 +225,9 @@
       <div class="admin-sec-head">
         <div>
           <span class="receipt-kicker">접수 마감</span>
-          <h2>로봇누리 회차별 확정 명단</h2>
+          <h2>회차별 체험 명단</h2>
           <p class="section-desc" id="board-meta">
-            회차별 선착순 접수 결과입니다.
+            신청이 마감됐어요. 내 이름이 있는지 확인해 보세요.
           </p>
         </div>
       </div>
@@ -251,12 +250,12 @@
     <footer class="sheet-footer">
       <span>로봇누리 부스 운영팀</span>
       <a class="link-btn" href="./admin.html">
-        관리자 페이지 (<span id="total-count">0</span>)
+        운영진 페이지 (<span id="total-count">0</span>)
       </a>
     </footer>
   </div>
 
-  <script src="./shared.js?v=13"></script>
-  <script src="./app.js?v=13"></script>
+  <script src="./shared.js?v=15"></script>
+  <script src="./app.js?v=15"></script>
 </body>
 </html>
