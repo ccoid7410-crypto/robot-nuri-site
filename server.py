@@ -22,10 +22,9 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "robot_nuri.db"
 
 DEFAULT_START = "10:00"
-DEFAULT_SLOT_OFFSETS = (0, 35, 70, 180, 215, 250, 285, 320)
+DEFAULT_SLOT_COUNT = 8
 DEFAULT_CAPACITY = 3
 DEFAULT_DURATION = 25
-SLOT_GAP = 10
 MAX_CAPACITY = 99
 MINUTES_PER_DAY = 24 * 60
 
@@ -36,8 +35,12 @@ def minutes_since_midnight(time: str) -> int:
 
 
 def format_time(total_minutes: int) -> str:
-    hours, minutes = divmod(total_minutes, 60)
-    return f"{hours:02d}:{minutes:02d}"
+    if total_minutes == MINUTES_PER_DAY:
+        return "24:00"
+    days, minutes_in_day = divmod(total_minutes, MINUTES_PER_DAY)
+    hours, minutes = divmod(minutes_in_day, 60)
+    clock = f"{hours:02d}:{minutes:02d}"
+    return f"+{days}일 {clock}" if days else clock
 
 db_lock = threading.Lock()
 conn = sqlite3.connect(DB_PATH, check_same_thread=False)
@@ -197,21 +200,22 @@ def load_slot_overrides(key: str) -> dict:
 def load_schedule() -> dict:
     saved = load_slot_overrides("slot_schedule_json")
     if saved:
+        for slot in saved["slots"]:
+            slot.pop("offset", None)
         return saved
 
     capacities = load_slot_overrides("slot_capacity_json")
     durations = load_slot_overrides("slot_duration_json")
-    start = minutes_since_midnight(DEFAULT_START)
     slots = []
-    for number, offset in enumerate(DEFAULT_SLOT_OFFSETS, 1):
+    for number in range(1, DEFAULT_SLOT_COUNT + 1):
         sid = f"t{number}"
         capacity = capacities.get(sid, DEFAULT_CAPACITY)
         if type(capacity) is not int or not 0 <= capacity <= MAX_CAPACITY:
             capacity = DEFAULT_CAPACITY
         duration = durations.get(sid, DEFAULT_DURATION)
-        if type(duration) is not int or not 1 <= duration <= MINUTES_PER_DAY - start - offset:
+        if type(duration) is not int or not 1 <= duration <= MINUTES_PER_DAY:
             duration = DEFAULT_DURATION
-        slots.append({"id": sid, "offset": offset, "capacity": capacity, "durationMinutes": duration})
+        slots.append({"id": sid, "capacity": capacity, "durationMinutes": duration})
     return {"startTime": DEFAULT_START, "revision": 0, "slots": slots}
 
 
@@ -220,10 +224,17 @@ def save_schedule(schedule: dict) -> None:
     set_setting("slot_schedule_json", json.dumps(schedule))
 
 
-def validate_schedule_times(schedule: dict) -> None:
+def iter_slot_times(schedule: dict):
     start = minutes_since_midnight(schedule["startTime"])
-    for number, slot in enumerate(schedule["slots"], 1):
-        if start + slot["offset"] + slot["durationMinutes"] > MINUTES_PER_DAY:
+    for slot in schedule["slots"]:
+        end = start + slot["durationMinutes"]
+        yield slot, start, end
+        start = end
+
+
+def validate_schedule_times(schedule: dict) -> None:
+    for number, (_, _, end) in enumerate(iter_slot_times(schedule), 1):
+        if end > MINUTES_PER_DAY:
             raise HTTPException(status_code=400, detail=f"{number}회차가 자정을 넘깁니다. 시작 시각, 회차 수 또는 체험 시간을 조정해 주세요.")
 
 
@@ -240,10 +251,8 @@ def has_single_space(team: List[dict]) -> bool:
 
 
 def current_slots(schedule: dict, teams_by_slot: dict) -> List[dict]:
-    start = minutes_since_midnight(schedule["startTime"])
     slots = []
-    for number, slot in enumerate(schedule["slots"], 1):
-        slot_start = start + slot["offset"]
+    for number, (slot, slot_start, slot_end) in enumerate(iter_slot_times(schedule), 1):
         start_time = format_time(slot_start)
         duration = slot["durationMinutes"]
         teams = teams_by_slot.get(slot["id"], [])
@@ -259,7 +268,7 @@ def current_slots(schedule: dict, teams_by_slot: dict) -> List[dict]:
             "singleSpots": 2 * empty_teams + single_spaces,
             "pairSpots": empty_teams,
             "durationMinutes": duration,
-            "time": f"{start_time} – {format_time(slot_start + duration)}",
+            "time": f"{start_time} – {format_time(slot_end)}",
         })
     return slots
 
@@ -657,7 +666,8 @@ def update_slot_settings(capacity_updates: dict, duration_updates: dict) -> dict
             slots[sid]["capacity"] = value
         for sid, value in duration_updates.items():
             slots[sid]["durationMinutes"] = value
-        validate_schedule_times(schedule)
+        if duration_updates:
+            validate_schedule_times(schedule)
         if capacity_updates or duration_updates:
             save_schedule(schedule)
         return build_dashboard_payload()
@@ -687,7 +697,6 @@ def api_admin_update_schedule(
             previous = schedule["slots"][-1] if schedule["slots"] else None
             schedule["slots"].append({
                 "id": f"t-{secrets.token_hex(8)}",
-                "offset": previous["offset"] + previous["durationMinutes"] + SLOT_GAP if previous else 0,
                 "capacity": previous["capacity"] if previous else DEFAULT_CAPACITY,
                 "durationMinutes": previous["durationMinutes"] if previous else DEFAULT_DURATION,
             })

@@ -264,7 +264,6 @@
   const slotSettingsStatus = document.getElementById("slot-settings-status");
   const saveSlotsBtn = document.getElementById("save-slots-btn");
   const resetSlotsBtn = document.getElementById("reset-slots-btn");
-  const durationAllInput = document.getElementById("duration-all");
   const scheduleForm = document.getElementById("schedule-form");
   const scheduleFields = scheduleForm.querySelector("fieldset");
   const scheduleStartInput = document.getElementById("schedule-start");
@@ -273,6 +272,7 @@
   const scheduleRemoval = document.getElementById("schedule-removal");
   const scheduleStatus = document.getElementById("schedule-status");
   const slotCards = new Map();
+  const minutesPerDay = 24 * 60;
   let savingSlots = false;
 
   function syncSavedValue(input, value) {
@@ -351,16 +351,17 @@
     if (reload) await loadDashboard(true);
   });
 
-  function startMinutes(slot) {
-    const [hours, minutes] = slot.startTime.split(":").map(Number);
+  function minutesSinceMidnight(time) {
+    const [hours, minutes] = time.split(":").map(Number);
     return hours * 60 + minutes;
   }
 
-  function previewSlotTime(slot, duration) {
-    const end = startMinutes(slot) + duration;
-    const hours = String(Math.floor(end / 60)).padStart(2, "0");
-    const minutes = String(end % 60).padStart(2, "0");
-    return `${slot.startTime} – ${hours}:${minutes}`;
+  function formatSlotTime(totalMinutes) {
+    if (totalMinutes === minutesPerDay) return "24:00";
+    const days = Math.floor(totalMinutes / minutesPerDay);
+    const hours = String(Math.floor((totalMinutes % minutesPerDay) / 60)).padStart(2, "0");
+    const minutes = String(totalMinutes % 60).padStart(2, "0");
+    return `${days ? `+${days}일 ` : ""}${hours}:${minutes}`;
   }
 
   function renderSlotSettings() {
@@ -386,7 +387,7 @@
             <label>
               <span>체험 시간</span>
               <span class="slot-settings-value">
-                <input type="number" name="durationMinutes" min="1" step="1" inputmode="numeric"
+                <input type="number" name="durationMinutes" min="1" max="${minutesPerDay}" step="1" inputmode="numeric"
                   aria-label="${slot.label} 체험 시간" required />
                 <span>분</span>
               </span>
@@ -399,11 +400,9 @@
       }
       const card = slotCards.get(slot.id);
       const duration = card.querySelector('[name="durationMinutes"]');
-      duration.max = String(24 * 60 - startMinutes(slot));
       syncSavedValue(card.querySelector('[name="capacity"]'), slot.capacity);
       syncSavedValue(duration, slot.durationMinutes);
     }
-    durationAllInput.max = String(Math.min(24 * 60, ...dashboard.slots.map((slot) => 24 * 60 - startMinutes(slot))));
     slotSettingsFields.disabled = savingSlots;
     refreshSlotDraft();
   }
@@ -414,6 +413,8 @@
     const reducedCapacities = [];
     let changed = false;
     let error = "";
+    let start = minutesSinceMidnight(dashboard.schedule.startTime);
+    let firstOvernightSlot = "";
 
     for (const slot of dashboard.slots) {
       const card = slotCards.get(slot.id);
@@ -425,6 +426,7 @@
       const durationChanged = !validDuration || duration.valueAsNumber !== slot.durationMinutes;
       const usedCount = slot.used;
       const over = validCapacity && capacity.valueAsNumber < usedCount;
+      const end = start + (validDuration ? duration.valueAsNumber : slot.durationMinutes);
 
       changed ||= capacityChanged || durationChanged;
       card.classList.toggle("is-changed", capacityChanged || durationChanged);
@@ -432,7 +434,9 @@
       capacity.setAttribute("aria-invalid", String(!validCapacity));
       duration.setAttribute("aria-invalid", String(!validDuration));
       card.querySelector(".slot-settings-time").textContent =
-        validDuration ? previewSlotTime(slot, duration.valueAsNumber) : slot.time;
+        `${formatSlotTime(start)} – ${formatSlotTime(end)}`;
+      if (end > minutesPerDay) firstOvernightSlot ||= slot.label;
+      start = end;
       card.querySelector(".slot-settings-used").textContent =
         over ? `신청 ${usedCount}팀 · ${usedCount - capacity.valueAsNumber}팀 초과` : `신청 ${usedCount}팀`;
 
@@ -445,6 +449,9 @@
       if (validDuration && durationChanged) durations[slot.id] = duration.valueAsNumber;
     }
 
+    if (firstOvernightSlot && Object.keys(durations).length) {
+      error ||= `${firstOvernightSlot}가 자정을 넘깁니다. 체험 시간을 줄여 주세요.`;
+    }
     saveSlotsBtn.disabled = savingSlots || !changed || Boolean(error);
     resetSlotsBtn.disabled = savingSlots || !changed;
     if (slotSettingsError.textContent !== error) slotSettingsError.textContent = error;

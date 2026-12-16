@@ -120,7 +120,7 @@
         <div class="admin-sec-head">
           <div>
             <h2 id="sec-slot-settings">회차 설정</h2>
-            <p class="section-desc">체험 시간을 바꾸면 종료 시각이 달라집니다. 정원이 0팀이면 해당 회차는 신청을 받지 않습니다.</p>
+            <p class="section-desc">체험 시간을 바꾸면 뒤 회차의 시작 시각도 함께 바뀝니다. 정원이 0팀이면 해당 회차는 신청을 받지 않습니다.</p>
           </div>
         </div>
 
@@ -137,7 +137,7 @@
               </div>
               <button type="submit" class="btn-secondary" id="save-schedule-btn" disabled>일정 저장</button>
             </div>
-            <p class="section-desc">새 회차는 마지막 회차가 끝난 10분 뒤, 같은 정원과 체험 시간으로 시작합니다. 회차를 줄이면 뒤에서부터 삭제됩니다.</p>
+            <p class="section-desc">새 회차는 마지막 회차가 끝나면 같은 정원과 체험 시간으로 이어집니다. 회차를 줄이면 뒤에서부터 삭제됩니다.</p>
             <p class="field-error" id="schedule-removal" aria-live="polite"></p>
             <p class="slot-settings-status" id="schedule-status" role="status"></p>
           </fieldset>
@@ -155,7 +155,7 @@
               </div>
               <div class="slot-settings-bulk-row">
                 <label for="duration-all">체험 시간</label>
-                <input type="number" id="duration-all" min="1" step="1" inputmode="numeric" placeholder="25" />
+                <input type="number" id="duration-all" min="1" max="1440" step="1" inputmode="numeric" placeholder="25" />
                 <span>분</span>
                 <button type="button" class="btn-small" data-fill="durationMinutes" aria-label="체험 시간 일괄 입력">일괄 입력</button>
               </div>
@@ -245,6 +245,6 @@
   </div>
 
   <script src="./shared.js?v=19"></script>
-  <script src="./admin.js?v=20"></script>
+  <script src="./admin.js?v=21"></script>
 </body>
 </html>
