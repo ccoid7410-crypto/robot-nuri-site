@@ -97,7 +97,7 @@
     if (!receiptView.classList.contains("is-hidden") && receiptTime && !getSlotById(receiptTime.dataset.receiptSlot)) {
       lastCreated = null;
       receiptView.classList.add("is-hidden");
-      slotMessage = "신청한 회차가 삭제되어 신청이 취소됐어요.";
+      slotMessage = "예약한 회차가 삭제되어 예약이 취소됐어요.";
     }
   }
 
@@ -137,7 +137,7 @@
         // 관리자가 삭제했거나 DB가 초기화된 신청
         forgetReg(id);
         renderMyRegs();
-        if (!silent) alert("이 신청은 더 이상 없어서 이 기기에서도 지웠어요.");
+        if (!silent) alert("존재하지 않는 예약 접수증이에요.");
       } else if (!silent) {
         alert(err.message);
       }
@@ -313,7 +313,7 @@
     if (serverState && !getSlotById(entry.slotId)) {
       forgetReg(entry.id);
       lastCreated = null;
-      slotMessage = "신청한 회차가 삭제되어 신청이 취소됐어요.";
+      slotMessage = "예약한 회차가 삭제되어 예약이 취소됐어요.";
       renderPageState();
       return;
     }
@@ -532,7 +532,7 @@
 
   cancelThisBtn.addEventListener("click", async () => {
     if (!lastCreated) return;
-    if (!confirm("이 신청을 취소할까요? 취소하면 자리가 다른 사람에게 넘어가요.")) return;
+    if (!confirm("이 예약을 취소할까요? 취소하면 자리가 다른 사람에게 넘어가요.")) return;
     try {
       await apiFetch(`/api/registrations/${encodeURIComponent(lastCreated.id)}`, {
         method: "DELETE",
