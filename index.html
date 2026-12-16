@@ -12,25 +12,28 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect x=%2730%27 y=%274%27 width=%274%27 height=%2710%27 fill=%27%231a1917%27/%3E%3Ccircle cx=%2732%27 cy=%274%27 r=%274%27 fill=%27%231d4ed8%27/%3E%3Crect x=%278%27 y=%2714%27 width=%2748%27 height=%2742%27 rx=%2710%27 fill=%27%231a1917%27/%3E%3Ccircle cx=%2723%27 cy=%2733%27 r=%276%27 fill=%27%23fcfbf8%27/%3E%3Ccircle cx=%2741%27 cy=%2733%27 r=%276%27 fill=%27%23fcfbf8%27/%3E%3Crect x=%2722%27 y=%2745%27 width=%2720%27 height=%274%27 rx=%272%27 fill=%27%23fcfbf8%27/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="./style.css?v=20" />
+  <link rel="stylesheet" href="./style.css?v=21" />
 </head>
 <body>
   <div class="page-wrap">
     <header class="sheet-header">
       <div class="header-top">
-        <span class="booth-tag">ROBOT NURI · BOOTH</span>
+        <span class="booth-tag">사름제 동아리 부스 · 두루누리</span>
         <span class="status-pill" id="overall-status">선착순 접수 중</span>
       </div>
-      <h1>로봇누리 부스 체험 신청서</h1>
+      <h1>로봇누리 예약</h1>
       <p class="subtitle">
         원하는 시간을 골라 혼자 또는 친구와 둘이 신청하세요.
-        회차마다 선착순이라 자리가 다 차면 마감돼요. 한 사람당 한 번만 신청할 수 있어요.
       </p>
 
-      <dl class="meta-grid">
+      <dl class="meta-grid signup-meta">
         <div class="meta-item">
-          <dt>운영 부스</dt>
+          <dt>부스 이름</dt>
           <dd>로봇누리</dd>
+        </div>
+        <div class="meta-item">
+          <dt>운영 장소</dt>
+          <dd>알고리즘 랩</dd>
         </div>
         <div class="meta-item">
           <dt>접수 방식</dt>
@@ -56,7 +59,7 @@
           <div class="section-head">
             <span class="step-num">01</span>
             <div>
-              <h2 id="sec-time">시간 고르기</h2>
+              <h2 id="sec-time">예약 시간</h2>
               <p class="section-desc">참여할 수 있는 시간을 하나 골라 주세요.</p>
             </div>
           </div>
@@ -72,7 +75,7 @@
           <div class="section-head">
             <span class="step-num">02</span>
             <div>
-              <h2 id="sec-mode">몇 명이 할까요?</h2>
+              <h2 id="sec-mode">예약 인원</h2>
             </div>
           </div>
 
@@ -81,10 +84,10 @@
               <input type="radio" name="partyMode" id="mode-single" value="single" checked />
               <div class="mode-body">
                 <div class="mode-title">
-                  <span>1인으로 신청</span>
+                  <span>개인 신청</span>
                   <span class="mode-badge">1인</span>
                 </div>
-                <p class="mode-desc">같은 회차의 다른 1인 참가자와 한 팀이 될 수 있어요.</p>
+                <p class="mode-desc">선착순으로 채워지는 다음 참가자와 한 팀이에요.</p>
               </div>
             </label>
 
@@ -92,7 +95,7 @@
               <input type="radio" name="partyMode" id="mode-pair" value="pair" />
               <div class="mode-body">
                 <div class="mode-title">
-                  <span>2인으로 신청</span>
+                  <span>팀 신청</span>
                   <span class="mode-badge" id="mode-pair-badge" aria-live="polite">2인 1팀</span>
                 </div>
                 <p class="mode-desc">함께 신청한 두 사람이 한 팀이에요.</p>
@@ -106,7 +109,7 @@
           <div class="section-head">
             <span class="step-num">03</span>
             <div>
-              <h2 id="sec-info">누가 참여하나요?</h2>
+              <h2 id="sec-info">세부사항</h2>
               <p class="section-desc" id="info-desc">현장에서 확인하니 학번과 이름을 정확히 적어 주세요.</p>
             </div>
           </div>
@@ -123,7 +126,8 @@
                     id="p1-id"
                     name="p1Id"
                     inputmode="numeric"
-                    placeholder="예: 2301"
+                    placeholder="예: 1401"
+                    pattern="[0-9]{4}"
                     maxlength="12"
                     autocomplete="off"
                     required
@@ -155,7 +159,8 @@
                     id="p2-id"
                     name="p2Id"
                     inputmode="numeric"
-                    placeholder="예: 2302"
+                    placeholder="예: 1402"
+                    pattern="[0-9]{4}"
                     maxlength="12"
                     autocomplete="off"
                   />
@@ -166,7 +171,7 @@
                     type="text"
                     id="p2-name"
                     name="p2Name"
-                    placeholder="예: 홍길동"
+                    placeholder="예: 동홍길"
                     maxlength="20"
                     autocomplete="off"
                   />
@@ -194,7 +199,7 @@
       <div class="receipt-head">
         <div>
           <span class="receipt-kicker">신청 완료</span>
-          <h2>로봇누리 체험 접수증</h2>
+          <h2>로봇누리 예약 접수증</h2>
         </div>
         <span class="ticket-no" id="receipt-ticket">#RN-001</span>
       </div>
@@ -206,7 +211,7 @@
       </dl>
 
       <div class="receipt-note">
-        체험 시작 5분 전까지 로봇누리 부스 앞으로 와 주세요.<br />이 접수증은 이 기기에 저장돼서, 다시 들어오면 언제든 볼 수 있어요.
+        예약 시간 5분 전까지 알고리즘 랩으로 와 주세요.<br />대기 중에도 다른 활동
       </div>
 
       <div class="receipt-actions">
@@ -249,12 +254,12 @@
     <footer class="sheet-footer">
       <span>로봇누리 부스 운영팀</span>
       <a class="link-btn" href="./admin.html">
-        운영진 페이지 (<span id="total-count">0</span>)
+        운영진 페이지 · 신청 (<span id="total-count">0</span>)건
       </a>
     </footer>
   </div>
 
   <script src="./shared.js?v=19"></script>
-  <script src="./app.js?v=20"></script>
+  <script src="./app.js?v=21"></script>
 </body>
 </html>

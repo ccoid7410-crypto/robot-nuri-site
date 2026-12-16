@@ -382,9 +382,9 @@ def api_create_registration(payload: RegistrationIn):
         name = p.name.strip()
         if not sid or not name:
             raise HTTPException(status_code=400, detail="학번과 이름을 모두 입력해 주세요.")
-        if not re.match(r"^[A-Za-z0-9-]{3,12}$", sid):
+        if not re.fullmatch(r"[0-9]{4}", sid):
             raise HTTPException(
-                status_code=400, detail="학번은 3~12자의 숫자 또는 영문으로 입력해 주세요."
+                status_code=400, detail="학번은 숫자 4자로 적어 주세요."
             )
         cleaned.append((sid, name))
 
@@ -414,7 +414,7 @@ def api_create_registration(payload: RegistrationIn):
         if team_no is None and len(teams) < capacity:
             team_no = teams[-1][0]["teamNo"] + 1 if teams else 1
         if team_no is None:
-            mode_label = "2인" if payload.mode == "pair" else "1인"
+            mode_label = "팀" if payload.mode == "pair" else "개인"
             raise HTTPException(
                 status_code=409,
                 detail=f"이 회차는 {mode_label} 신청이 마감됐어요. 다른 시간을 골라 주세요.",

@@ -109,7 +109,7 @@
     if (!visible) return;
 
     myRegsBox.innerHTML = `
-      <span class="my-regs-title">이 기기에서 한 신청</span>
+      <span class="my-regs-title">신청 내역</span>
       <div class="my-regs-list">
         ${list
           .map((r) => {
@@ -162,7 +162,7 @@
     const noSpaces = serverState.slots.every((slot) => slot[spaceKey] === 0);
     if (pairMode.disabled !== pairClosed) {
       pairMode.disabled = pairClosed;
-      pairModeBadge.textContent = pairClosed ? "마감" : "2인 1팀";
+      pairModeBadge.textContent = pairClosed ? "마감됨" : "2인 1팀";
     }
     slotGrid.innerHTML = "";
 
@@ -173,14 +173,14 @@
     } else if (selected && selected[spaceKey] === 0) {
       selectedSlotId = null;
       slotMessage = isPair && selected.singleSpots > 0
-        ? `${selected.label}는 2인 신청이 마감됐어요. 다른 시간을 골라 주세요.`
+        ? `${selected.label}는 팀 신청이 마감됐어요. 다른 시간을 골라 주세요.`
         : `${selected.label}가 마감됐어요. 다른 시간을 골라 주세요.`;
     }
 
     for (const slot of serverState.slots) {
       const remaining = slot[spaceKey];
       const isFull = remaining === 0;
-      const closedLabel = isPair && slot.singleSpots > 0 ? "2인 마감" : "마감";
+      const closedLabel = isPair && slot.singleSpots > 0 ? "팀 신청 마감됨" : "마감됨";
 
       const btn = document.createElement("button");
       btn.type = "button";
@@ -211,7 +211,7 @@
     }
 
     const availabilityMessage = slotMessage || (noSpaces
-      ? `모든 회차의 ${isPair ? "2인 " : ""}신청이 마감됐어요.`
+      ? `모든 회차의 ${isPair ? "팀 " : ""}신청이 마감됐어요.`
       : "");
     if (slotError.textContent !== availabilityMessage) slotError.textContent = availabilityMessage;
     submitBtn.disabled = submitting || noSpaces;
@@ -221,7 +221,7 @@
     const mode = getPartyMode();
     const isPair = mode === "pair";
 
-    p1Legend.textContent = isPair ? "대표 신청자" : "참가자";
+    p1Legend.textContent = isPair ? "참가자 본인" : "참가자";
     p2Box.classList.toggle("is-hidden", !isPair);
     p2Box.disabled = !isPair;
     p2IdInput.required = isPair;
@@ -270,8 +270,8 @@
       return false;
     }
 
-    if (!/^[A-Za-z0-9-]{3,12}$/.test(p1Id)) {
-      formError.textContent = "학번은 숫자(또는 영문) 3~12자로 적어 주세요.";
+    if (!/^[0-9]{4}$/.test(p1Id)) {
+      formError.textContent = "학번은 숫자 4자로 적어 주세요.";
       p1IdInput.focus();
       return false;
     }
@@ -286,8 +286,8 @@
         return false;
       }
 
-      if (!/^[A-Za-z0-9-]{3,12}$/.test(p2Id)) {
-        formError.textContent = "친구의 학번은 숫자(또는 영문) 3~12자로 적어 주세요.";
+      if (!/^[0-9]{4}$/.test(p2Id)) {
+        formError.textContent = "함께하는 친구의 학번은 숫자 4자로 적어 주세요.";
         p2IdInput.focus();
         return false;
       }
@@ -323,7 +323,7 @@
       .map(
         (p, idx) => `
         <div class="receipt-row">
-          <dt>${entry.mode === "pair" ? (idx === 0 ? "대표 신청자" : "함께하는 친구") : "참가자"}</dt>
+          <dt>${entry.mode === "pair" ? (idx === 0 ? "참가자 본인" : "함께하는 친구") : "참가자"}</dt>
           <dd>${escapeHtml(p.studentId)} · ${escapeHtml(p.name)}</dd>
         </div>`
       )
@@ -331,12 +331,12 @@
 
     receiptDetails.innerHTML = `
       <div class="receipt-row">
-        <dt>체험 시간</dt>
+        <dt>예약 시간</dt>
         <dd data-receipt-slot="${escapeHtml(entry.slotId)}"></dd>
       </div>
       <div class="receipt-row">
         <dt>인원</dt>
-        <dd>${entry.mode === "pair" ? "2명 (한 팀)" : "1명"}</dd>
+        <dd>${entry.mode === "pair" ? "2명" : "1명"}</dd>
       </div>
       ${participantRows}
       <div class="receipt-row">
@@ -437,7 +437,7 @@
       : formatDateTime(settings.deadline);
 
     if (settings.isClosed) {
-      overallStatus.textContent = "신청 마감";
+      overallStatus.textContent = "접수 종료";
       overallStatus.classList.add("is-full");
       applicationView.classList.add("is-hidden");
       receiptView.classList.add("is-hidden");
@@ -445,7 +445,7 @@
       renderAssignmentBoard();
     } else {
       const allFull = serverState.slots.every((s) => s.singleSpots === 0);
-      overallStatus.textContent = allFull ? "모든 시간 마감" : "선착순 접수 중";
+      overallStatus.textContent = allFull ? "접수 불가" : "선착순 접수 중";
       overallStatus.classList.toggle("is-full", allFull);
       assignmentBoardView.classList.add("is-hidden");
       if (receiptView.classList.contains("is-hidden")) {

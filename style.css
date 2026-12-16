@@ -105,6 +105,10 @@ body {
   margin: 0;
 }
 
+.signup-meta {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .meta-item {
   padding: 10px 12px;
   border-right: 1px solid var(--line);
@@ -1197,6 +1201,9 @@ body {
   .meta-grid,
   .admin-slot-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .signup-meta .meta-item:last-child {
+    grid-column: 1 / -1;
   }
   .slot-grid,
   .mode-grid,
