@@ -16,6 +16,7 @@
   const {
     apiFetch,
     adminFetch,
+    pollWhileVisible,
     setAdminToken,
     escapeHtml,
     exportRegistrationsCSV,
@@ -458,7 +459,9 @@
     const revision = dashboardRevision;
     try {
       const data = await adminFetch("/api/admin/dashboard");
-      if (revision === dashboardRevision && !savingSlots) applyDashboardData(data);
+      if (revision !== dashboardRevision || savingSlots) return;
+      if (silent && JSON.stringify(data) === JSON.stringify(dashboard)) return;
+      applyDashboardData(data);
     } catch (err) {
       if (err.status === 401) {
         setAdminToken("");
@@ -630,12 +633,9 @@
     }
   });
 
-  // 다른 기기에서 들어온 신청이 바로 보이도록 대시보드를 주기적으로 새로고침
-  setInterval(() => {
-    if (document.hidden) return;
-    if (adminDashboard.classList.contains("is-hidden")) return;
-    loadDashboard(true);
-  }, 5000);
+  pollWhileVisible(() => {
+    if (!adminDashboard.classList.contains("is-hidden")) return loadDashboard(true);
+  });
 
   renderAuthState();
 })();

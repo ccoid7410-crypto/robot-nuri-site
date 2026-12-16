@@ -43,6 +43,23 @@ window.RobotNuri = (() => {
     return apiFetch(url, { ...options, headers });
   }
 
+  function pollWhileVisible(refresh) {
+    let pending = false;
+
+    async function tick() {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        await refresh();
+      } finally {
+        pending = false;
+      }
+    }
+
+    setInterval(tick, 2000);
+    document.addEventListener("visibilitychange", tick);
+  }
+
   function formatDateTime(iso) {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return String(iso || "");
@@ -116,6 +133,7 @@ window.RobotNuri = (() => {
   return {
     apiFetch,
     adminFetch,
+    pollWhileVisible,
     getAdminToken,
     setAdminToken,
     formatDateTime,

@@ -13,9 +13,10 @@
     return;
   }
 
-  const { apiFetch, formatDateTime, escapeHtml } = window.RobotNuri;
+  const { apiFetch, pollWhileVisible, formatDateTime, escapeHtml } = window.RobotNuri;
 
   let serverState = null;
+  let stateRequest = null;
   let selectedSlotId = null;
   let slotMessage = "";
   let lastCreated = null; // { id, cancelToken }
@@ -179,7 +180,7 @@
           <span class="slot-time">${slot.time}</span>
         </span>
         <span class="slot-cap ${remaining === 1 ? "is-last" : ""}">
-          ${isFull ? closedLabel : `남은 ${remaining}${isPair ? "팀" : "자리"}`}
+          ${isFull ? closedLabel : `${remaining}${isPair ? "팀" : "자리"} 남음`}
         </span>
       `;
 
@@ -434,13 +435,22 @@
   }
 
   async function fetchAndRenderState(silent = false) {
+    if (silent && stateRequest) return;
+    stateRequest?.abort();
+    const request = new AbortController();
+    stateRequest = request;
     try {
-      serverState = await apiFetch("/api/state");
+      const data = await apiFetch("/api/state", { signal: request.signal });
+      if (request.signal.aborted) return;
+      if (silent && JSON.stringify(data) === JSON.stringify(serverState)) return;
+      serverState = data;
       renderPageState();
     } catch (err) {
-      if (!silent) {
+      if (!silent && !request.signal.aborted) {
         formError.textContent = err.message || "서버 상태를 불러오지 못했습니다.";
       }
+    } finally {
+      if (stateRequest === request) stateRequest = null;
     }
   }
 
@@ -529,9 +539,7 @@
     }
   });
 
-  // 다른 사람이 신청한 인원 수 / 마감 상태를 주기적으로 반영
-  setInterval(() => {
-    if (document.hidden || submitting) return;
-    fetchAndRenderState(true);
-  }, 10000);
+  pollWhileVisible(() => {
+    if (!submitting) return fetchAndRenderState(true);
+  });
 })();
