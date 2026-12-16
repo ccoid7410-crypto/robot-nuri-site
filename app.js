@@ -18,6 +18,7 @@
   let serverState = null;
   let selectedSlotId = null;
   let lastCreated = null; // { id, cancelToken }
+  let submitting = false;
 
   // DOM
   const applicationView = document.getElementById("application-view");
@@ -149,6 +150,7 @@
 
     serverState.slots.forEach((slot) => {
       const isOver = slot.used >= slot.capacity;
+      const remaining = Math.max(slot.capacity - slot.used, 0);
 
       const btn = document.createElement("button");
       btn.type = "button";
@@ -163,8 +165,8 @@
           <span class="slot-label">${slot.label}</span>
           <span class="slot-time">${slot.time}</span>
         </span>
-        <span class="slot-cap ${isOver ? "is-lottery" : ""}">
-          ${isOver ? "마감" : `${slot.used}/${slot.capacity}팀`}
+        <span class="slot-cap ${remaining === 1 ? "is-last" : ""}">
+          ${isOver ? "마감" : remaining === 1 ? "마지막 1팀" : `남은 ${remaining}팀`}
         </span>
       `;
 
@@ -177,6 +179,17 @@
 
       slotGrid.appendChild(btn);
     });
+
+    // 모든 회차가 찼으면 신청 버튼을 막고 안내
+    const allFull = serverState.slots.every((s) => s.used >= s.capacity);
+    if (allFull) {
+      slotError.textContent = "모든 시간대의 정원이 찼습니다. 취소 자리가 생기면 다시 열립니다.";
+    } else if (slotError.textContent.startsWith("모든 시간대")) {
+      slotError.textContent = "";
+    }
+    if (!submitting) {
+      submitBtn.disabled = allFull;
+    }
 
     totalCountEl.textContent = String(serverState.totalCount || 0);
   }
@@ -387,8 +400,9 @@
       assignmentBoardView.classList.remove("is-hidden");
       renderAssignmentBoard();
     } else {
-      overallStatus.textContent = "선착순 접수 중";
-      overallStatus.classList.remove("is-full");
+      const allFull = serverState.slots.every((s) => s.used >= s.capacity);
+      overallStatus.textContent = allFull ? "전 회차 마감" : "선착순 접수 중";
+      overallStatus.classList.toggle("is-full", allFull);
       assignmentBoardView.classList.add("is-hidden");
       if (receiptView.classList.contains("is-hidden")) {
         applicationView.classList.remove("is-hidden");
@@ -429,7 +443,9 @@
       });
     }
 
+    submitting = true;
     submitBtn.disabled = true;
+    submitBtn.textContent = "신청 중…";
     try {
       const res = await apiFetch("/api/registrations", {
         method: "POST",
@@ -449,7 +465,9 @@
       // 정원이 차서 선택이 풀렸으면 시간대 목록으로, 아니면 오류 문구로 이동
       (selectedSlotId ? formError : slotGrid).scrollIntoView({ behavior: "smooth", block: "center" });
     } finally {
-      submitBtn.disabled = false;
+      submitting = false;
+      submitBtn.textContent = "신청 완료하기";
+      renderSlots(); // 버튼 활성 상태(전 회차 마감 여부 포함) 다시 계산
     }
   });
 
@@ -490,7 +508,7 @@
 
   // 다른 사람이 신청한 인원 수 / 마감 상태를 주기적으로 반영
   setInterval(() => {
-    if (document.hidden || submitBtn.disabled) return;
+    if (document.hidden || submitting) return;
     fetchAndRenderState(true);
   }, 10000);
 })();

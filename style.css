@@ -235,6 +235,12 @@ body {
   color: var(--accent);
 }
 
+.slot-cap.is-last {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
 .slot-btn:disabled .slot-cap {
   background: transparent;
   color: var(--ink-faint);
