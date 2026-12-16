@@ -700,6 +700,94 @@ body {
   flex: 1 1 240px;
 }
 
+/* 회차별 정원 설정 */
+.capacity-bulk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-size: 13.5px;
+  color: var(--ink-sub);
+}
+
+.capacity-bulk input,
+.capacity-item input {
+  width: 72px;
+  padding: 7px 9px;
+  font-family: var(--mono);
+  font-size: 15px;
+  text-align: right;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  outline: none;
+}
+
+.capacity-bulk input:focus,
+.capacity-item input:focus {
+  border-color: var(--accent);
+}
+
+.capacity-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.capacity-item {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.capacity-item.is-changed {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.capacity-item.is-under {
+  border-color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.capacity-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.capacity-time {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-sub);
+}
+
+.capacity-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.capacity-row input {
+  width: 100%;
+}
+
+.capacity-used {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.capacity-item.is-under .capacity-used {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .lottery-actions {
   display: flex;
   gap: 10px;
@@ -957,7 +1045,8 @@ body {
 
 @media (max-width: 600px) {
   .meta-grid,
-  .admin-slot-grid {
+  .admin-slot-grid,
+  .capacity-grid {
     grid-template-columns: repeat(2, 1fr);
   }
   .slot-grid,

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
-  <link rel="stylesheet" href="./style.css?v=12" />
+  <link rel="stylesheet" href="./style.css?v=13" />
 </head>
 <body>
   <div class="page-wrap admin-wrap">
@@ -128,6 +128,36 @@
         <div id="admin-lottery-summary" class="lottery-summary is-hidden"></div>
       </section>
 
+      <!-- 회차별 정원 설정 -->
+      <section class="form-section" aria-labelledby="sec-capacity">
+        <div class="admin-sec-head">
+          <div>
+            <h2 id="sec-capacity">회차별 정원 설정</h2>
+            <p class="section-desc">
+              회차마다 받을 팀 수입니다(2인 페어도 1팀). 0으로 두면 그 회차는 신청을 받지 않습니다.
+            </p>
+          </div>
+        </div>
+
+        <div class="capacity-bulk">
+          <label for="capacity-all">모든 회차를</label>
+          <input type="number" id="capacity-all" min="0" max="99" step="1" inputmode="numeric" placeholder="3" />
+          <span>팀으로</span>
+          <button type="button" class="btn-small" id="capacity-all-btn">일괄 입력</button>
+        </div>
+
+        <div class="capacity-grid" id="capacity-grid">
+          <!-- JS로 렌더링 -->
+        </div>
+
+        <p class="field-error" id="capacity-error" aria-live="polite"></p>
+
+        <div class="lottery-actions">
+          <button type="button" class="btn-primary" id="save-capacity-btn" disabled>정원 저장</button>
+          <button type="button" class="btn-secondary" id="reset-capacity-btn" disabled>되돌리기</button>
+        </div>
+      </section>
+
       <!-- 시간대별 현황 및 빠른 필터 -->
       <section class="form-section" aria-labelledby="sec-overview">
         <div class="admin-sec-head">
@@ -202,7 +232,7 @@
     </div>
   </div>
 
-  <script src="./shared.js?v=12"></script>
-  <script src="./admin.js?v=12"></script>
+  <script src="./shared.js?v=13"></script>
+  <script src="./admin.js?v=13"></script>
 </body>
 </html>

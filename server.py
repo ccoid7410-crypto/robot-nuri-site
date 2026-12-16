@@ -153,19 +153,40 @@ def load_all_registrations() -> List[dict]:
     return [row_to_entry(r) for r in rows]
 
 
-SLOT_CAPACITY = {s["id"]: s["capacity"] for s in TIME_SLOTS}
+MAX_CAPACITY = 99
+
+
+def get_capacities() -> dict:
+    """회차별 정원(팀 수). 관리자가 바꾼 값(settings.slot_capacity_json)이 있으면 그 값을, 없으면 기본값."""
+    caps = {s["id"]: s["capacity"] for s in TIME_SLOTS}
+    raw = get_setting("slot_capacity_json")
+    if raw:
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            data = {}
+        for sid, v in data.items():
+            if sid in caps and isinstance(v, int) and 0 <= v <= MAX_CAPACITY:
+                caps[sid] = v
+    return caps
+
+
+def current_slots() -> List[dict]:
+    caps = get_capacities()
+    return [{**s, "capacity": caps[s["id"]]} for s in TIME_SLOTS]
 
 
 def annotate_first_come(registrations: List[dict]) -> List[dict]:
     """회차별 접수 순서(slotOrder)와 정원 내 확정 여부(confirmed)를 붙인다.
     registrations 는 created_at 오름차순이어야 한다."""
+    caps = get_capacities()
     seen = {s["id"]: 0 for s in TIME_SLOTS}
     out = []
     for r in registrations:
         sid = r["slotId"]
         seen[sid] = seen.get(sid, 0) + 1
         order = seen[sid]
-        out.append({**r, "slotOrder": order, "confirmed": order <= SLOT_CAPACITY.get(sid, 0)})
+        out.append({**r, "slotOrder": order, "confirmed": order <= caps.get(sid, 0)})
     return out
 
 
@@ -224,6 +245,10 @@ class DeadlineIn(BaseModel):
     deadline: str
 
 
+class CapacitiesIn(BaseModel):
+    capacities: dict
+
+
 app = FastAPI(title="Robot Nuri Booth")
 app.add_middleware(GZipMiddleware, minimum_size=256)
 
@@ -246,7 +271,7 @@ def api_get_state():
         settings = load_settings_dict()
         regs = load_all_registrations()
         counts = slot_counts(regs)
-        slots_out = [{**s, "used": counts[s["id"]]} for s in TIME_SLOTS]
+        slots_out = [{**s, "used": counts[s["id"]]} for s in current_slots()]
         board = build_public_board(regs) if settings["isClosed"] else None
 
     return {
@@ -294,7 +319,9 @@ def api_create_registration(payload: RegistrationIn):
         used = conn.execute(
             "SELECT COUNT(*) AS c FROM registrations WHERE slot_id = ?", (payload.slotId,)
         ).fetchone()["c"]
-        capacity = SLOT_CAPACITY[payload.slotId]
+        capacity = get_capacities()[payload.slotId]
+        if capacity == 0:
+            raise HTTPException(status_code=409, detail="이 시간대는 신청을 받지 않습니다. 다른 시간대를 선택해 주세요.")
         if used >= capacity:
             raise HTTPException(
                 status_code=409,
@@ -468,7 +495,7 @@ def build_dashboard_payload() -> dict:
     settings = load_settings_dict()
     regs = annotate_first_come(load_all_registrations())
     return {
-        "slots": TIME_SLOTS,
+        "slots": current_slots(),
         "settings": settings,
         "registrations": regs,
     }
@@ -488,6 +515,29 @@ def api_admin_update_settings(
     require_admin(x_admin_token)
     with db_lock:
         set_setting("deadline", payload.deadline)
+        conn.commit()
+        return build_dashboard_payload()
+
+
+@app.put("/api/admin/capacities")
+def api_admin_update_capacities(
+    payload: CapacitiesIn, x_admin_token: Optional[str] = Header(default=None)
+):
+    """회차별 정원(팀 수) 변경. 일부 회차만 보내도 되고, 보내지 않은 회차는 그대로 둔다."""
+    require_admin(x_admin_token)
+    updates = {}
+    for sid, v in payload.capacities.items():
+        if sid not in SLOT_IDS:
+            raise HTTPException(status_code=400, detail=f"알 수 없는 회차입니다: {sid}")
+        if isinstance(v, bool) or not isinstance(v, int) or not (0 <= v <= MAX_CAPACITY):
+            raise HTTPException(
+                status_code=400, detail=f"정원은 0~{MAX_CAPACITY} 사이의 정수로 입력해 주세요."
+            )
+        updates[sid] = v
+    with db_lock:
+        caps = get_capacities()
+        caps.update(updates)
+        set_setting("slot_capacity_json", json.dumps(caps))
         conn.commit()
         return build_dashboard_payload()
 
