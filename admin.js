@@ -107,19 +107,19 @@
 
   function renderStats() {
     const { registrations, slots } = dashboard;
-    const totalTeams = registrations.length;
+    const totalRequests = registrations.length;
     const totalPeople = registrations.reduce(
       (sum, r) => sum + (Array.isArray(r.participants) ? r.participants.length : 1),
       0
     );
-    const checkedTeams = registrations.filter((r) => Boolean(r.checkedIn)).length;
+    const checkedRequests = registrations.filter((r) => Boolean(r.checkedIn)).length;
 
-    statTeams.textContent = `${totalTeams}건`;
+    statTeams.textContent = `${totalRequests}건`;
     statPeople.textContent = `${totalPeople}명`;
-    statChecked.textContent = `${checkedTeams}건`;
+    statChecked.textContent = `${checkedRequests}건`;
     const totalCap = slots.reduce((sum, s) => sum + s.capacity, 0);
-    const confirmed = registrations.filter((r) => r.confirmed).length;
-    statAssign.textContent = `${Math.max(totalCap - confirmed, 0)} / ${totalCap}팀`;
+    const emptyTeams = slots.reduce((sum, s) => sum + s.pairSpots, 0);
+    statAssign.textContent = `${emptyTeams} / ${totalCap}팀`;
   }
 
   function renderDeadlineSection() {
@@ -132,11 +132,6 @@
   }
 
   function renderSlotOverview() {
-    const teamsBySlot = new Map(dashboard.slots.map((slot) => [slot.id, []]));
-    for (const entry of dashboard.registrations) {
-      teamsBySlot.get(entry.slotId)?.push(entry);
-    }
-
     for (const slot of dashboard.slots) {
       if (!slotOverviewCards.has(slot.id)) {
         const card = document.createElement("details");
@@ -165,13 +160,14 @@
       }
 
       const card = slotOverviewCards.get(slot.id);
-      const teams = teamsBySlot.get(slot.id);
-      const isFull = teams.length >= slot.capacity;
+      const teams = dashboard.teams[slot.id];
+      const isFull = slot.singleSpots === 0;
+      const availability = isFull ? " · 마감" : slot.pairSpots === 0 ? ` · 1인 ${slot.singleSpots}자리` : "";
       const isSelected = slotFilter.value === slot.id;
       card.classList.toggle("is-full", isFull);
       card.classList.toggle("is-selected", isSelected);
-      card.querySelector(".admin-slot-count").textContent = `${teams.length}/${slot.capacity}팀`;
-      card.querySelector(".admin-slot-time").textContent = `${slot.time}${isFull ? " · 마감" : ""}`;
+      card.querySelector(".admin-slot-count").textContent = `${slot.used}/${slot.capacity}팀`;
+      card.querySelector(".admin-slot-time").textContent = `${slot.time}${availability}`;
       card.querySelector("button").setAttribute("aria-pressed", String(isSelected));
 
       const list = card.querySelector(".admin-slot-teams");
@@ -229,8 +225,8 @@
         const checked = Boolean(entry.checkedIn);
         // 정원 이전에 받은 초과 신청(예: 추첨제 시절 데이터)은 '정원 초과'로 표시
         const assignHtml = entry.confirmed
-          ? `<span class="badge-win">${entry.slotOrder}번 확정</span>`
-          : `<span class="badge-lose">${entry.slotOrder}번 · 정원 초과</span>`;
+          ? `<span class="badge-win">${entry.slotOrder}팀 확정</span>`
+          : `<span class="badge-lose">${entry.slotOrder}팀 · 정원 초과</span>`;
 
         return `
           <tr class="${checked ? "is-checked-row" : ""}">
@@ -334,10 +330,6 @@
   }
 
   function refreshSlotDraft() {
-    const used = {};
-    for (const registration of dashboard.registrations) {
-      used[registration.slotId] = (used[registration.slotId] || 0) + 1;
-    }
     const capacities = {};
     const durations = {};
     const reducedCapacities = [];
@@ -352,7 +344,7 @@
       const validDuration = duration.validity.valid;
       const capacityChanged = !validCapacity || capacity.valueAsNumber !== slot.capacity;
       const durationChanged = !validDuration || duration.valueAsNumber !== slot.durationMinutes;
-      const usedCount = used[slot.id] || 0;
+      const usedCount = slot.used;
       const over = validCapacity && capacity.valueAsNumber < usedCount;
 
       changed ||= capacityChanged || durationChanged;

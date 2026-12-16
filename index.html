@@ -12,7 +12,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect x=%2730%27 y=%274%27 width=%274%27 height=%2710%27 fill=%27%231a1917%27/%3E%3Ccircle cx=%2732%27 cy=%274%27 r=%274%27 fill=%27%231d4ed8%27/%3E%3Crect x=%278%27 y=%2714%27 width=%2748%27 height=%2742%27 rx=%2710%27 fill=%27%231a1917%27/%3E%3Ccircle cx=%2723%27 cy=%2733%27 r=%276%27 fill=%27%23fcfbf8%27/%3E%3Ccircle cx=%2741%27 cy=%2733%27 r=%276%27 fill=%27%23fcfbf8%27/%3E%3Crect x=%2722%27 y=%2745%27 width=%2720%27 height=%274%27 rx=%272%27 fill=%27%23fcfbf8%27/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="./style.css?v=16" />
+  <link rel="stylesheet" href="./style.css?v=18" />
 </head>
 <body>
   <div class="page-wrap">
@@ -73,7 +73,6 @@
             <span class="step-num">02</span>
             <div>
               <h2 id="sec-mode">몇 명이 할까요?</h2>
-              <p class="section-desc">혼자 해도 되고, 친구와 둘이 한 팀으로 해도 돼요.</p>
             </div>
           </div>
 
@@ -82,10 +81,10 @@
               <input type="radio" name="partyMode" id="mode-single" value="single" checked />
               <div class="mode-body">
                 <div class="mode-title">
-                  <span>혼자 할게요</span>
+                  <span>1인으로 신청</span>
                   <span class="mode-badge">1인</span>
                 </div>
-                <p class="mode-desc">1명이 체험해요.</p>
+                <p class="mode-desc">같은 회차의 다른 1인 참가자와 한 팀이 될 수 있어요.</p>
               </div>
             </label>
 
@@ -93,10 +92,10 @@
               <input type="radio" name="partyMode" id="mode-pair" value="pair" />
               <div class="mode-body">
                 <div class="mode-title">
-                  <span>둘이 할게요</span>
-                  <span class="mode-badge">2인 1팀</span>
+                  <span>2인으로 신청</span>
+                  <span class="mode-badge" id="mode-pair-badge" aria-live="polite">2인 1팀</span>
                 </div>
-                <p class="mode-desc">2명이 한 팀으로 같이 체험해요.</p>
+                <p class="mode-desc">함께 신청한 두 사람이 한 팀이에요.</p>
               </div>
             </label>
           </div>
@@ -256,6 +255,6 @@
   </div>
 
   <script src="./shared.js?v=15"></script>
-  <script src="./app.js?v=16"></script>
+  <script src="./app.js?v=18"></script>
 </body>
 </html>

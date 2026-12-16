@@ -77,6 +77,7 @@ window.RobotNuri = (() => {
       "참가자2_이름",
       "체크인",
       "접수시각",
+      "팀 번호",
     ];
 
     const lines = list.map((r) => {
@@ -94,6 +95,7 @@ window.RobotNuri = (() => {
         p2.name,
         r.checkedIn ? "완료" : "대기",
         formatDateTime(r.createdAt),
+        r.slotOrder ?? "",
       ]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
         .join(",");

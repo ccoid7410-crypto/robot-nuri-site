@@ -17,6 +17,7 @@
 
   let serverState = null;
   let selectedSlotId = null;
+  let slotMessage = "";
   let lastCreated = null; // { id, cancelToken }
   let submitting = false;
 
@@ -36,6 +37,8 @@
   const totalCountEl = document.getElementById("total-count");
 
   const modeRadios = document.querySelectorAll('input[name="partyMode"]');
+  const pairMode = document.getElementById("mode-pair");
+  const pairModeBadge = document.getElementById("mode-pair-badge");
   const p1Legend = document.getElementById("p1-legend");
   const p2Box = document.getElementById("p2-box");
   const p1IdInput = document.getElementById("p1-id");
@@ -139,22 +142,32 @@
 
   function renderSlots() {
     if (!serverState) return;
+    const isPair = getPartyMode() === "pair";
+    const spaceKey = isPair ? "pairSpots" : "singleSpots";
+    const pairClosed = serverState.slots.every((slot) => slot.pairSpots === 0);
+    const noSpaces = serverState.slots.every((slot) => slot[spaceKey] === 0);
+    if (pairMode.disabled !== pairClosed) {
+      pairMode.disabled = pairClosed;
+      pairModeBadge.textContent = pairClosed ? "마감" : "2인 1팀";
+    }
     slotGrid.innerHTML = "";
 
-    // 선택했던 회차가 그사이 다른 사람 신청으로 꽉 찼으면 선택 해제
     const selected = getSlotById(selectedSlotId);
-    if (selected && selected.used >= selected.capacity) {
+    if (selected && selected[spaceKey] === 0) {
       selectedSlotId = null;
-      slotError.textContent = `${selected.label}이 방금 꽉 찼어요. 다른 시간을 골라 주세요.`;
+      slotMessage = isPair && selected.singleSpots > 0
+        ? `${selected.label}는 2인 신청이 마감됐어요. 다른 시간을 골라 주세요.`
+        : `${selected.label}가 마감됐어요. 다른 시간을 골라 주세요.`;
     }
 
-    serverState.slots.forEach((slot) => {
-      const isOver = slot.used >= slot.capacity;
-      const remaining = Math.max(slot.capacity - slot.used, 0);
+    for (const slot of serverState.slots) {
+      const remaining = slot[spaceKey];
+      const isFull = remaining === 0;
+      const closedLabel = isPair && slot.singleSpots > 0 ? "2인 마감" : "마감";
 
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.disabled = isOver;
+      btn.disabled = isFull;
       btn.className = "slot-btn" + (selectedSlotId === slot.id ? " is-selected" : "");
       btn.setAttribute("role", "radio");
       btn.setAttribute("aria-checked", String(selectedSlotId === slot.id));
@@ -166,32 +179,25 @@
           <span class="slot-time">${slot.time}</span>
         </span>
         <span class="slot-cap ${remaining === 1 ? "is-last" : ""}">
-          ${isOver ? "마감" : remaining === 1 ? "마지막 1팀" : `남은 ${remaining}팀`}
+          ${isFull ? closedLabel : `남은 ${remaining}${isPair ? "팀" : "자리"}`}
         </span>
       `;
 
       btn.addEventListener("click", () => {
         selectedSlotId = slot.id;
-        slotError.textContent = "";
+        slotMessage = "";
         renderSlots();
         updateSummary();
       });
 
       slotGrid.appendChild(btn);
-    });
-
-    // 모든 회차가 찼으면 신청 버튼을 막고 안내
-    const allFull = serverState.slots.every((s) => s.used >= s.capacity);
-    if (allFull) {
-      slotError.textContent = "지금은 모든 시간이 꽉 찼어요. 취소 자리가 생기면 다시 열려요.";
-    } else if (slotError.textContent.startsWith("모든 시간대")) {
-      slotError.textContent = "";
-    }
-    if (!submitting) {
-      submitBtn.disabled = allFull;
     }
 
-    totalCountEl.textContent = String(serverState.totalCount || 0);
+    const availabilityMessage = noSpaces
+      ? `모든 회차의 ${isPair ? "2인 " : ""}신청이 마감됐어요.`
+      : slotMessage;
+    if (slotError.textContent !== availabilityMessage) slotError.textContent = availabilityMessage;
+    submitBtn.disabled = submitting || noSpaces;
   }
 
   function syncPartyModeUI() {
@@ -210,6 +216,7 @@
     }
 
     formError.textContent = "";
+    renderSlots();
     updateSummary();
   }
 
@@ -229,7 +236,8 @@
     formError.textContent = "";
 
     if (!selectedSlotId) {
-      slotError.textContent = "먼저 체험할 시간을 골라 주세요.";
+      slotMessage = "먼저 체험할 시간을 골라 주세요.";
+      slotError.textContent = slotMessage;
       // 폰에서는 제출 버튼이 맨 아래라 메시지가 화면 밖에 있으므로 시간대 목록으로 이동
       slotGrid.scrollIntoView({ behavior: "smooth", block: "center" });
       return false;
@@ -326,6 +334,7 @@
   async function resetToForm() {
     form.reset();
     selectedSlotId = null;
+    slotMessage = "";
     syncPartyModeUI();
     receiptView.classList.add("is-hidden");
     await fetchAndRenderState();
@@ -366,11 +375,14 @@
                       `<span class="mono">${escapeHtml(p.studentId)}</span> ${escapeHtml(p.name)}`
                   )
                   .join(" / ");
+                const tickets = entry.ticketNos.map(escapeHtml).join(" · ");
                 return `
                   <div class="board-winner-row">
-                    <span class="mono board-ticket">${escapeHtml(entry.ticketNo)}</span>
-                    <span class="board-names">${names}</span>
-                    <span class="mode-badge">${entry.mode === "pair" ? "2인 페어" : "1인"}</span>
+                    <strong>${entry.slotOrder}팀</strong>
+                    <div class="board-names">
+                      ${names}
+                      <span class="mono board-ticket">${tickets}</span>
+                    </div>
                   </div>
                 `;
               })
@@ -407,7 +419,7 @@
       assignmentBoardView.classList.remove("is-hidden");
       renderAssignmentBoard();
     } else {
-      const allFull = serverState.slots.every((s) => s.used >= s.capacity);
+      const allFull = serverState.slots.every((s) => s.singleSpots === 0);
       overallStatus.textContent = allFull ? "모든 시간 마감" : "선착순 접수 중";
       overallStatus.classList.toggle("is-full", allFull);
       assignmentBoardView.classList.add("is-hidden");
@@ -433,12 +445,15 @@
   }
 
   modeRadios.forEach((radio) => {
-    radio.addEventListener("change", syncPartyModeUI);
+    radio.addEventListener("change", () => {
+      slotMessage = "";
+      syncPartyModeUI();
+    });
   });
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!validateForm()) return;
+    if (submitting || !validateForm()) return;
 
     const mode = getPartyMode();
     const participants = [

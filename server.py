@@ -61,8 +61,9 @@ def default_deadline_str() -> str:
 
 
 def init_db() -> None:
-    with db_lock:
+    with db_lock, conn:
         conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("BEGIN IMMEDIATE")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS settings (
@@ -82,12 +83,16 @@ def init_db() -> None:
                 p1_name TEXT NOT NULL,
                 p2_id TEXT,
                 p2_name TEXT,
+                team_no INTEGER NOT NULL,
                 checked_in INTEGER NOT NULL DEFAULT 0,
                 cancel_token TEXT NOT NULL,
                 created_at TEXT NOT NULL
             )
             """
         )
+        columns = conn.execute("PRAGMA table_info(registrations)").fetchall()
+        if not any(column["name"] == "team_no" for column in columns):
+            migrate_team_numbers()
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS admin_sessions (
@@ -103,7 +108,25 @@ def init_db() -> None:
         conn.execute(
             "INSERT OR IGNORE INTO settings (key, value) VALUES ('manual_closed', '0')"
         )
-        conn.commit()
+
+
+def migrate_team_numbers() -> None:
+    conn.execute("ALTER TABLE registrations ADD COLUMN team_no INTEGER")
+    rows = conn.execute(
+        "SELECT id, slot_id, mode FROM registrations ORDER BY created_at, rowid"
+    ).fetchall()
+    last_team = {}
+    half_full = {}
+    for row in rows:
+        sid = row["slot_id"]
+        is_single = row["mode"] == "single"
+        team_no = half_full.pop(sid, None) if is_single else None
+        if team_no is None:
+            team_no = last_team.get(sid, 0) + 1
+            last_team[sid] = team_no
+            if is_single:
+                half_full[sid] = team_no
+        conn.execute("UPDATE registrations SET team_no = ? WHERE id = ?", (team_no, row["id"]))
 
 
 init_db()
@@ -159,8 +182,8 @@ def row_to_entry(row: sqlite3.Row) -> dict:
 
 
 def load_all_registrations() -> List[dict]:
-    rows = conn.execute("SELECT * FROM registrations ORDER BY created_at ASC").fetchall()
-    return [row_to_entry(r) for r in rows]
+    rows = conn.execute("SELECT * FROM registrations ORDER BY created_at, rowid").fetchall()
+    return [{**row_to_entry(row), "teamNo": row["team_no"]} for row in rows]
 
 
 def load_slot_overrides(key: str) -> dict:
@@ -189,7 +212,19 @@ def get_durations() -> dict:
     return durations
 
 
-def current_slots() -> List[dict]:
+def group_registrations(registrations: List[dict]) -> dict:
+    groups = {sid: {} for sid in SLOT_IDS}
+    for registration in registrations:
+        teams = groups.setdefault(registration["slotId"], {})
+        teams.setdefault(registration["teamNo"], []).append(registration)
+    return {sid: [teams[number] for number in sorted(teams)] for sid, teams in groups.items()}
+
+
+def has_single_space(team: List[dict]) -> bool:
+    return len(team) == 1 and team[0]["mode"] == "single"
+
+
+def current_slots(teams_by_slot: dict) -> List[dict]:
     caps = get_capacities()
     durations = get_durations()
     slots = []
@@ -198,46 +233,30 @@ def current_slots() -> List[dict]:
         start = slot["startTime"]
         duration = durations[sid]
         hours, minutes = divmod(minutes_since_midnight(start) + duration, 60)
+        teams = teams_by_slot[sid]
+        capacity = caps[sid]
+        empty_teams = max(capacity - len(teams), 0)
+        single_spaces = sum(has_single_space(team) for team in teams[:capacity])
         slots.append({
             **slot,
-            "capacity": caps[sid],
+            "capacity": capacity,
+            "used": len(teams),
+            "singleSpots": 2 * empty_teams + single_spaces,
+            "pairSpots": empty_teams,
             "durationMinutes": duration,
             "time": f"{start} – {hours:02d}:{minutes:02d}",
         })
     return slots
 
 
-def annotate_first_come(registrations: List[dict]) -> List[dict]:
-    """회차별 접수 순서(slotOrder)와 정원 내 확정 여부(confirmed)를 붙인다.
-    registrations 는 created_at 오름차순이어야 한다."""
-    caps = get_capacities()
-    seen = {s["id"]: 0 for s in TIME_SLOTS}
-    out = []
-    for r in registrations:
-        sid = r["slotId"]
-        seen[sid] = seen.get(sid, 0) + 1
-        order = seen[sid]
-        out.append({**r, "slotOrder": order, "confirmed": order <= caps.get(sid, 0)})
-    return out
-
-
-def slot_counts(registrations: List[dict]) -> dict:
-    counts = {s["id"]: 0 for s in TIME_SLOTS}
-    for r in registrations:
-        if r["slotId"] in counts:
-            counts[r["slotId"]] += 1
-    return counts
-
-
-def build_public_board(registrations: List[dict]) -> dict:
-    """마감 후 신청 페이지에 공개하는 회차별 확정 명단."""
-    board = {s["id"]: [] for s in TIME_SLOTS}
-    for r in annotate_first_come(registrations):
-        if r["confirmed"] and r["slotId"] in board:
-            board[r["slotId"]].append(
-                {"ticketNo": r["ticketNo"], "mode": r["mode"], "participants": r["participants"]}
-            )
-    return board
+def summarize_team(team: List[dict], order: int) -> dict:
+    return {
+        "slotOrder": order,
+        "ticketNo": team[0]["ticketNo"],
+        "ticketNos": [registration["ticketNo"] for registration in team],
+        "mode": team[0]["mode"],
+        "participants": [person for registration in team for person in registration["participants"]],
+    }
 
 
 def hash_password(password: str) -> str:
@@ -305,9 +324,17 @@ def api_get_state():
     with db_lock:
         settings = load_settings_dict()
         regs = load_all_registrations()
-        counts = slot_counts(regs)
-        slots_out = [{**s, "used": counts[s["id"]]} for s in current_slots()]
-        board = build_public_board(regs) if settings["isClosed"] else None
+        teams_by_slot = group_registrations(regs)
+        slots_out = current_slots(teams_by_slot)
+        board = None
+        if settings["isClosed"]:
+            board = {
+                slot["id"]: [
+                    summarize_team(team, order)
+                    for order, team in enumerate(teams_by_slot[slot["id"]][:slot["capacity"]], 1)
+                ]
+                for slot in slots_out
+            }
 
     return {
         "slots": slots_out,
@@ -345,30 +372,35 @@ def api_create_registration(payload: RegistrationIn):
             status_code=400, detail="두 참가자의 학번이 같습니다. 서로 다른 학번을 입력해 주세요."
         )
 
-    with db_lock:
+    with db_lock, conn:
+        conn.execute("BEGIN IMMEDIATE")
         settings = load_settings_dict()
         if settings["isClosed"]:
             raise HTTPException(status_code=400, detail="신청이 마감됐어요.")
 
-        # 선착순: 해당 회차 정원이 찼으면 거절 (db_lock 안이라 동시 신청에도 초과되지 않음)
-        used = conn.execute(
-            "SELECT COUNT(*) AS c FROM registrations WHERE slot_id = ?", (payload.slotId,)
-        ).fetchone()["c"]
         capacity = get_capacities()[payload.slotId]
         if capacity == 0:
-            raise HTTPException(status_code=409, detail="이 시간은 신청을 받지 않아요. 다른 시간을 골라 주세요.")
-        if used >= capacity:
+            raise HTTPException(status_code=409, detail="이 회차는 신청을 받지 않아요. 다른 시간을 골라 주세요.")
+
+        registrations = load_all_registrations()
+        teams = group_registrations(registrations)[payload.slotId]
+        team_no = None
+        if payload.mode == "single":
+            team_no = next((team[0]["teamNo"] for team in teams[:capacity] if has_single_space(team)), None)
+        if team_no is None and len(teams) < capacity:
+            team_no = teams[-1][0]["teamNo"] + 1 if teams else 1
+        if team_no is None:
+            mode_label = "2인" if payload.mode == "pair" else "1인"
             raise HTTPException(
                 status_code=409,
-                detail=f"아쉽게도 이 시간은 방금 꽉 찼어요({capacity}팀). 다른 시간을 골라 주세요.",
+                detail=f"이 회차는 {mode_label} 신청이 마감됐어요. 다른 시간을 골라 주세요.",
             )
 
         # 1인 1회: 이미 다른 신청에 들어간 학번이면 거절
         taken = set()
-        for row in conn.execute("SELECT p1_id, p2_id FROM registrations").fetchall():
-            for v in (row["p1_id"], row["p2_id"]):
-                if v:
-                    taken.add(v.strip().lower())
+        for registration in registrations:
+            for participant in registration["participants"]:
+                taken.add(participant["studentId"].strip().lower())
         for sid, _ in cleaned:
             if sid.lower() in taken:
                 raise HTTPException(
@@ -376,10 +408,9 @@ def api_create_registration(payload: RegistrationIn):
                     detail=f"학번 {sid}은 이미 신청돼 있어요. 한 사람당 한 번만 신청할 수 있어요.",
                 )
 
-        rows = conn.execute("SELECT ticket_no FROM registrations").fetchall()
         max_num = 0
-        for row in rows:
-            digits = re.sub(r"\D", "", row["ticket_no"] or "")
+        for registration in registrations:
+            digits = re.sub(r"\D", "", registration["ticketNo"] or "")
             if digits:
                 max_num = max(max_num, int(digits))
         ticket_no = f"#RN-{max_num + 1:03d}"
@@ -396,8 +427,8 @@ def api_create_registration(payload: RegistrationIn):
             INSERT INTO registrations (
                 id, ticket_no, slot_id, mode,
                 p1_id, p1_name, p2_id, p2_name,
-                checked_in, cancel_token, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+                team_no, checked_in, cancel_token, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
             """,
             (
                 entry_id,
@@ -408,12 +439,11 @@ def api_create_registration(payload: RegistrationIn):
                 p1_name,
                 p2_id,
                 p2_name,
+                team_no,
                 cancel_token,
                 created_at,
             ),
         )
-        conn.commit()
-
         row = conn.execute("SELECT * FROM registrations WHERE id = ?", (entry_id,)).fetchone()
         entry = row_to_entry(row)
 
@@ -528,11 +558,24 @@ def api_admin_logout(x_admin_token: Optional[str] = Header(default=None)):
 # Admin Dashboard Endpoints
 def build_dashboard_payload() -> dict:
     settings = load_settings_dict()
-    regs = annotate_first_come(load_all_registrations())
+    registrations = load_all_registrations()
+    groups = group_registrations(registrations)
+    slots = current_slots(groups)
+    capacities = {slot["id"]: slot["capacity"] for slot in slots}
+    roster = {}
+    for sid, teams in groups.items():
+        roster[sid] = []
+        for order, team in enumerate(teams, 1):
+            confirmed = order <= capacities.get(sid, 0)
+            roster[sid].append({**summarize_team(team, order), "confirmed": confirmed})
+            for entry in team:
+                entry.pop("teamNo")
+                entry.update(slotOrder=order, confirmed=confirmed)
     return {
-        "slots": current_slots(),
+        "slots": slots,
         "settings": settings,
-        "registrations": regs,
+        "registrations": registrations,
+        "teams": roster,
     }
 
 
@@ -585,6 +628,7 @@ def update_slot_settings(capacity_updates: dict, duration_updates: dict) -> dict
         if type(value) is not int or not 1 <= value <= MAX_DURATIONS[sid]:
             raise HTTPException(status_code=400, detail="체험 시간은 1분 이상이고 자정까지 끝나야 합니다.")
     with db_lock, conn:
+        conn.execute("BEGIN IMMEDIATE")
         if capacity_updates:
             caps = get_capacities()
             caps.update(capacity_updates)

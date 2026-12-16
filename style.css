@@ -263,7 +263,7 @@ body {
   transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 
-.mode-card:hover {
+.mode-card:hover:not(:has(input:disabled)) {
   border-color: var(--ink);
 }
 
@@ -301,6 +301,19 @@ body {
 .mode-card:has(input:checked) .mode-badge {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.mode-card:has(input:disabled) {
+  cursor: not-allowed;
+  color: var(--ink-sub);
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.mode-card:has(input:disabled) .mode-badge {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .mode-desc {
@@ -954,7 +967,7 @@ body {
 
 .board-winner-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
   padding: 7px 0;
   border-bottom: 1px solid #ece7dc;
@@ -966,9 +979,13 @@ body {
 }
 
 .board-ticket {
+  display: block;
   font-size: 12.5px;
   color: var(--ink-sub);
-  min-width: 68px;
+}
+
+.board-winner-row > strong {
+  flex-shrink: 0;
 }
 
 .board-names {
