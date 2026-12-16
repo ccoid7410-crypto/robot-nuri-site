@@ -277,8 +277,14 @@
     return true;
   }
 
+  function renderReceiptTime() {
+    const time = receiptDetails.querySelector("[data-receipt-slot]");
+    if (!time) return;
+    const slot = getSlotById(time.dataset.receiptSlot);
+    time.textContent = slot ? `${slot.label} (${slot.time})` : time.dataset.receiptSlot;
+  }
+
   function showReceipt(entry) {
-    const slot = getSlotById(entry.slotId);
     receiptTicket.textContent = entry.ticketNo;
 
     const participantRows = entry.participants
@@ -294,7 +300,7 @@
     receiptDetails.innerHTML = `
       <div class="receipt-row">
         <dt>체험 시간</dt>
-        <dd>${slot ? `${slot.label} (${slot.time})` : entry.slotId}</dd>
+        <dd data-receipt-slot="${escapeHtml(entry.slotId)}"></dd>
       </div>
       <div class="receipt-row">
         <dt>인원</dt>
@@ -306,6 +312,7 @@
         <dd>${formatDateTime(entry.createdAt)}</dd>
       </div>
     `;
+    renderReceiptTime();
 
     const closed = serverState && serverState.settings && serverState.settings.isClosed;
     cancelThisBtn.classList.toggle("is-hidden", Boolean(closed));
@@ -409,6 +416,7 @@
       }
       renderSlots();
       updateSummary();
+      if (!receiptView.classList.contains("is-hidden")) renderReceiptTime();
     }
     renderMyRegs();
   }

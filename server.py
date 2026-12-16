@@ -22,16 +22,26 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "robot_nuri.db"
 
 TIME_SLOTS = [
-    {"id": "t1", "label": "1회차", "time": "10:00 – 10:25", "capacity": 3},
-    {"id": "t2", "label": "2회차", "time": "10:35 – 11:00", "capacity": 3},
-    {"id": "t3", "label": "3회차", "time": "11:10 – 11:35", "capacity": 3},
-    {"id": "t4", "label": "4회차", "time": "13:00 – 13:25", "capacity": 3},
-    {"id": "t5", "label": "5회차", "time": "13:35 – 14:00", "capacity": 3},
-    {"id": "t6", "label": "6회차", "time": "14:10 – 14:35", "capacity": 3},
-    {"id": "t7", "label": "7회차", "time": "14:45 – 15:10", "capacity": 3},
-    {"id": "t8", "label": "8회차", "time": "15:20 – 15:45", "capacity": 3},
+    {"id": "t1", "label": "1회차", "startTime": "10:00", "capacity": 3},
+    {"id": "t2", "label": "2회차", "startTime": "10:35", "capacity": 3},
+    {"id": "t3", "label": "3회차", "startTime": "11:10", "capacity": 3},
+    {"id": "t4", "label": "4회차", "startTime": "13:00", "capacity": 3},
+    {"id": "t5", "label": "5회차", "startTime": "13:35", "capacity": 3},
+    {"id": "t6", "label": "6회차", "startTime": "14:10", "capacity": 3},
+    {"id": "t7", "label": "7회차", "startTime": "14:45", "capacity": 3},
+    {"id": "t8", "label": "8회차", "startTime": "15:20", "capacity": 3},
 ]
 SLOT_IDS = {s["id"] for s in TIME_SLOTS}
+DEFAULT_DURATION = 25
+MAX_CAPACITY = 99
+
+
+def minutes_since_midnight(time: str) -> int:
+    hours, minutes = map(int, time.split(":"))
+    return hours * 60 + minutes
+
+
+MAX_DURATIONS = {s["id"]: 24 * 60 - minutes_since_midnight(s["startTime"]) for s in TIME_SLOTS}
 
 db_lock = threading.Lock()
 conn = sqlite3.connect(DB_PATH, check_same_thread=False)
@@ -153,27 +163,48 @@ def load_all_registrations() -> List[dict]:
     return [row_to_entry(r) for r in rows]
 
 
-MAX_CAPACITY = 99
+def load_slot_overrides(key: str) -> dict:
+    try:
+        data = json.loads(get_setting(key) or "{}")
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def get_capacities() -> dict:
-    """회차별 정원(팀 수). 관리자가 바꾼 값(settings.slot_capacity_json)이 있으면 그 값을, 없으면 기본값."""
-    caps = {s["id"]: s["capacity"] for s in TIME_SLOTS}
-    raw = get_setting("slot_capacity_json")
-    if raw:
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError:
-            data = {}
-        for sid, v in data.items():
-            if sid in caps and isinstance(v, int) and 0 <= v <= MAX_CAPACITY:
-                caps[sid] = v
-    return caps
+    saved = load_slot_overrides("slot_capacity_json")
+    capacities = {s["id"]: s["capacity"] for s in TIME_SLOTS}
+    for sid, value in saved.items():
+        if sid in capacities and type(value) is int and 0 <= value <= MAX_CAPACITY:
+            capacities[sid] = value
+    return capacities
+
+
+def get_durations() -> dict:
+    saved = load_slot_overrides("slot_duration_json")
+    durations = dict.fromkeys(SLOT_IDS, DEFAULT_DURATION)
+    for sid, value in saved.items():
+        if sid in durations and type(value) is int and 1 <= value <= MAX_DURATIONS[sid]:
+            durations[sid] = value
+    return durations
 
 
 def current_slots() -> List[dict]:
     caps = get_capacities()
-    return [{**s, "capacity": caps[s["id"]]} for s in TIME_SLOTS]
+    durations = get_durations()
+    slots = []
+    for slot in TIME_SLOTS:
+        sid = slot["id"]
+        start = slot["startTime"]
+        duration = durations[sid]
+        hours, minutes = divmod(minutes_since_midnight(start) + duration, 60)
+        slots.append({
+            **slot,
+            "capacity": caps[sid],
+            "durationMinutes": duration,
+            "time": f"{start} – {hours:02d}:{minutes:02d}",
+        })
+    return slots
 
 
 def annotate_first_come(registrations: List[dict]) -> List[dict]:
@@ -247,6 +278,10 @@ class DeadlineIn(BaseModel):
 
 class CapacitiesIn(BaseModel):
     capacities: dict
+
+
+class SlotSettingsIn(CapacitiesIn):
+    durations: dict
 
 
 app = FastAPI(title="Robot Nuri Booth")
@@ -525,20 +560,39 @@ def api_admin_update_capacities(
 ):
     """회차별 정원(팀 수) 변경. 일부 회차만 보내도 되고, 보내지 않은 회차는 그대로 둔다."""
     require_admin(x_admin_token)
-    updates = {}
-    for sid, v in payload.capacities.items():
+    return update_slot_settings(payload.capacities, {})
+
+
+@app.patch("/api/admin/slot-settings")
+def api_admin_update_slots(
+    payload: SlotSettingsIn, x_admin_token: Optional[str] = Header(default=None)
+):
+    require_admin(x_admin_token)
+    return update_slot_settings(payload.capacities, payload.durations)
+
+
+def update_slot_settings(capacity_updates: dict, duration_updates: dict) -> dict:
+    for sid, value in capacity_updates.items():
         if sid not in SLOT_IDS:
-            raise HTTPException(status_code=400, detail=f"알 수 없는 회차입니다: {sid}")
-        if isinstance(v, bool) or not isinstance(v, int) or not (0 <= v <= MAX_CAPACITY):
+            raise HTTPException(status_code=400, detail="알 수 없는 회차입니다.")
+        if type(value) is not int or not 0 <= value <= MAX_CAPACITY:
             raise HTTPException(
                 status_code=400, detail=f"정원은 0~{MAX_CAPACITY} 사이의 정수로 입력해 주세요."
             )
-        updates[sid] = v
-    with db_lock:
-        caps = get_capacities()
-        caps.update(updates)
-        set_setting("slot_capacity_json", json.dumps(caps))
-        conn.commit()
+    for sid, value in duration_updates.items():
+        if sid not in SLOT_IDS:
+            raise HTTPException(status_code=400, detail="알 수 없는 회차입니다.")
+        if type(value) is not int or not 1 <= value <= MAX_DURATIONS[sid]:
+            raise HTTPException(status_code=400, detail="체험 시간은 1분 이상이고 자정까지 끝나야 합니다.")
+    with db_lock, conn:
+        if capacity_updates:
+            caps = get_capacities()
+            caps.update(capacity_updates)
+            set_setting("slot_capacity_json", json.dumps(caps))
+        if duration_updates:
+            durations = get_durations()
+            durations.update(duration_updates)
+            set_setting("slot_duration_json", json.dumps(durations))
         return build_dashboard_payload()
 
 

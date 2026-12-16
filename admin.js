@@ -17,12 +17,12 @@
     apiFetch,
     adminFetch,
     setAdminToken,
-    formatDateTime,
     escapeHtml,
     exportRegistrationsCSV,
   } = window.RobotNuri;
 
   let dashboard = null;
+  let dashboardRevision = 0;
 
   // Auth DOM
   const authGate = document.getElementById("auth-gate");
@@ -42,13 +42,11 @@
   const statChecked = document.getElementById("stat-checked");
   const statAssign = document.getElementById("stat-assign");
 
-  const lotteryPill = document.getElementById("lottery-pill");
-  const lotteryStatusDesc = document.getElementById("lottery-status-desc");
+  const deadlineStatus = document.getElementById("deadline-status");
   const deadlineInput = document.getElementById("deadline-input");
   const saveDeadlineBtn = document.getElementById("save-deadline-btn");
-  const runLotteryBtn = document.getElementById("run-lottery-btn");
+  const closeBtn = document.getElementById("close-btn");
   const reopenBtn = document.getElementById("reopen-btn");
-  const adminLotterySummary = document.getElementById("admin-lottery-summary");
 
   const adminSlotGrid = document.getElementById("admin-slot-grid");
   const clearSlotFilterBtn = document.getElementById("clear-slot-filter-btn");
@@ -91,13 +89,12 @@
   }
 
   function populateSlotFilter() {
-    if (!dashboard || slotFilter.options.length > 1) return;
-    dashboard.slots.forEach((slot) => {
-      const opt = document.createElement("option");
-      opt.value = slot.id;
-      opt.textContent = `${slot.label} (${slot.time})`;
-      slotFilter.appendChild(opt);
-    });
+    for (const slot of dashboard.slots) {
+      const label = `${slot.label} (${slot.time})`;
+      const option = Array.from(slotFilter.options).find((opt) => opt.value === slot.id);
+      if (!option) slotFilter.add(new Option(label, slot.id));
+      else if (option.textContent !== label) option.textContent = label;
+    }
   }
 
   function getSlotById(slotId) {
@@ -122,32 +119,13 @@
     statAssign.textContent = `${Math.max(totalCap - confirmed, 0)} / ${totalCap}팀`;
   }
 
-  function renderLotterySection() {
-    const { settings, slots, registrations } = dashboard;
-    deadlineInput.value = settings.deadline || "";
-
-    if (settings.isClosed) {
-      lotteryPill.textContent = "접수 마감 · 명단 공개 중";
-      lotteryPill.classList.add("is-full");
-      lotteryStatusDesc.textContent =
-        "신청이 마감되어 신청 페이지에 회차별 확정 명단이 공개되어 있습니다.";
-      runLotteryBtn.disabled = true;
-      reopenBtn.disabled = false;
-    } else {
-      lotteryPill.textContent = "선착순 접수 중";
-      lotteryPill.classList.remove("is-full");
-      lotteryStatusDesc.textContent = `회차별 정원이 차면 그 회차는 자동 마감됩니다. 마감 기한: ${formatDateTime(settings.deadline)}`;
-      runLotteryBtn.disabled = false;
-      reopenBtn.disabled = true;
-    }
-
-    const fullSlots = slots.filter(
-      (s) => registrations.filter((r) => r.slotId === s.id).length >= s.capacity
-    ).length;
-    adminLotterySummary.classList.remove("is-hidden");
-    adminLotterySummary.innerHTML = `
-      정원 마감 회차 <strong>${fullSlots}</strong> / ${slots.length}개
-    `;
+  function renderDeadlineSection() {
+    const { settings } = dashboard;
+    syncSavedValue(deadlineInput, settings.deadline || "");
+    deadlineStatus.textContent = settings.isClosed ? "접수 마감" : "선착순 접수 중";
+    deadlineStatus.classList.toggle("is-full", settings.isClosed);
+    closeBtn.disabled = settings.isClosed;
+    reopenBtn.disabled = !settings.isClosed;
   }
 
   function renderSlotOverview() {
@@ -161,6 +139,7 @@
 
       const btn = document.createElement("button");
       btn.type = "button";
+      btn.setAttribute("aria-pressed", String(isSelected));
       btn.className =
         "admin-slot-card" +
         (isSelected ? " is-selected" : "") +
@@ -206,11 +185,12 @@
 
   function renderTable() {
     const rows = getFilteredList();
-    listCountDesc.textContent = `표시 ${rows.length}건 / 전체 ${dashboard.registrations.length}건`;
+    const total = dashboard.registrations.length;
+    listCountDesc.textContent = rows.length === total ? `전체 ${total}건` : `${total}건 중 ${rows.length}건`;
 
     if (rows.length === 0) {
       adminTbody.innerHTML =
-        '<tr><td colspan="8" class="empty-cell">조건에 맞는 신청 내역이 없습니다.</td></tr>';
+        `<tr><td colspan="8" class="empty-cell">${total ? "검색 결과가 없습니다." : "아직 신청이 없습니다."}</td></tr>`;
       return;
     }
 
@@ -253,149 +233,213 @@
       .join("");
   }
 
-  // ── 회차별 정원 설정 ──────────────────────────────
-  const capacityGrid = document.getElementById("capacity-grid");
-  const capacityAllInput = document.getElementById("capacity-all");
-  const capacityAllBtn = document.getElementById("capacity-all-btn");
-  const capacityError = document.getElementById("capacity-error");
-  const saveCapacityBtn = document.getElementById("save-capacity-btn");
-  const resetCapacityBtn = document.getElementById("reset-capacity-btn");
-  let capacityDirty = false; // 편집 중이면 5초 자동 새로고침이 입력값을 덮어쓰지 않게
-  let lastCapacitySignature = "";
+  const slotSettingsForm = document.getElementById("slot-settings-form");
+  const slotSettingsFields = slotSettingsForm.querySelector("fieldset");
+  const slotSettingsGrid = document.getElementById("slot-settings-grid");
+  const slotSettingsError = document.getElementById("slot-settings-error");
+  const slotSettingsStatus = document.getElementById("slot-settings-status");
+  const saveSlotsBtn = document.getElementById("save-slots-btn");
+  const resetSlotsBtn = document.getElementById("reset-slots-btn");
+  const durationAllInput = document.getElementById("duration-all");
+  const slotCards = new Map();
+  let savingSlots = false;
 
-  function usedBySlot() {
-    const used = {};
-    dashboard.registrations.forEach((r) => {
-      used[r.slotId] = (used[r.slotId] || 0) + 1;
-    });
-    return used;
+  function syncSavedValue(input, value) {
+    const isEdited = input.validity.badInput || input.value !== input.defaultValue;
+    input.defaultValue = String(value);
+    if (!isEdited) input.value = input.defaultValue;
   }
 
-  function parseCapacity(value) {
-    const s = String(value).trim();
-    if (!/^\d{1,2}$/.test(s)) return null;
-    return Number(s);
+  function startMinutes(slot) {
+    const [hours, minutes] = slot.startTime.split(":").map(Number);
+    return hours * 60 + minutes;
   }
 
-  function refreshCapacityMarks() {
-    const used = usedBySlot();
-    let changed = false;
-    let invalid = false;
-    capacityGrid.querySelectorAll("[data-cap-id]").forEach((input) => {
-      const slot = getSlotById(input.dataset.capId);
-      const item = input.closest(".capacity-item");
-      const v = parseCapacity(input.value);
-      const u = used[slot.id] || 0;
-      if (v === null) invalid = true;
-      const isChanged = v !== slot.capacity;
-      changed = changed || isChanged;
-      item.classList.toggle("is-changed", isChanged && v !== null && v >= u);
-      item.classList.toggle("is-under", v !== null && v < u);
-      item.querySelector(".capacity-used").textContent =
-        v !== null && v < u ? `현재 신청 ${u}팀 (${u - v}팀 초과)` : `현재 신청 ${u}팀`;
-    });
-    capacityError.textContent = invalid ? "정원은 0~99 사이의 정수로 입력해 주세요." : "";
-    saveCapacityBtn.disabled = !changed || invalid;
-    resetCapacityBtn.disabled = !changed;
-    capacityDirty = changed;
+  function previewSlotTime(slot, duration) {
+    const end = startMinutes(slot) + duration;
+    const hours = String(Math.floor(end / 60)).padStart(2, "0");
+    const minutes = String(end % 60).padStart(2, "0");
+    return `${slot.startTime} – ${hours}:${minutes}`;
   }
 
-  function renderCapacityForm(force = false) {
-    if (!force && (capacityDirty || capacityGrid.contains(document.activeElement))) return;
-    const used = usedBySlot();
-    // 정원·신청 수가 그대로면 다시 그리지 않음 (자동 새로고침 때 입력칸이 깜빡이지 않게)
-    const signature = dashboard.slots.map((s) => `${s.id}:${s.capacity}:${used[s.id] || 0}`).join("|");
-    if (!force && signature === lastCapacitySignature) return;
-    lastCapacitySignature = signature;
-    capacityGrid.innerHTML = dashboard.slots
-      .map(
-        (slot) => `
-        <label class="capacity-item">
-          <span class="capacity-head">
+  function renderSlotSettings() {
+    for (const slot of dashboard.slots) {
+      if (!slotCards.has(slot.id)) {
+        const card = document.createElement("div");
+        card.className = "slot-settings-card";
+        card.innerHTML = `
+          <div class="slot-settings-card-head">
             <strong>${slot.label}</strong>
-            <span class="capacity-time">${slot.time}</span>
-          </span>
-          <span class="capacity-row">
-            <input type="number" min="0" max="99" step="1" inputmode="numeric"
-              data-cap-id="${slot.id}" value="${slot.capacity}" aria-label="${slot.label} 정원" />
-            <span>팀</span>
-          </span>
-          <span class="capacity-used">현재 신청 ${used[slot.id] || 0}팀</span>
-        </label>`
-      )
-      .join("");
-    capacityDirty = false;
-    refreshCapacityMarks();
+            <span class="slot-settings-time"></span>
+          </div>
+          <div class="slot-settings-values">
+            <label>
+              <span>정원</span>
+              <span class="slot-settings-value">
+                <input type="number" name="capacity" min="0" max="99" step="1" inputmode="numeric"
+                  aria-label="${slot.label} 정원" required />
+                <span>팀</span>
+              </span>
+            </label>
+            <label>
+              <span>체험 시간</span>
+              <span class="slot-settings-value">
+                <input type="number" name="durationMinutes" min="1" step="1" inputmode="numeric"
+                  aria-label="${slot.label} 체험 시간" required />
+                <span>분</span>
+              </span>
+            </label>
+          </div>
+          <span class="slot-settings-used"></span>
+        `;
+        slotCards.set(slot.id, card);
+        slotSettingsGrid.appendChild(card);
+      }
+      const card = slotCards.get(slot.id);
+      const duration = card.querySelector('[name="durationMinutes"]');
+      duration.max = String(24 * 60 - startMinutes(slot));
+      syncSavedValue(card.querySelector('[name="capacity"]'), slot.capacity);
+      syncSavedValue(duration, slot.durationMinutes);
+    }
+    durationAllInput.max = String(Math.min(...dashboard.slots.map((slot) => 24 * 60 - startMinutes(slot))));
+    slotSettingsFields.disabled = savingSlots;
+    refreshSlotDraft();
   }
 
-  capacityGrid.addEventListener("input", refreshCapacityMarks);
+  function refreshSlotDraft() {
+    const used = {};
+    for (const registration of dashboard.registrations) {
+      used[registration.slotId] = (used[registration.slotId] || 0) + 1;
+    }
+    const capacities = {};
+    const durations = {};
+    const reducedCapacities = [];
+    let changed = false;
+    let error = "";
 
-  capacityAllBtn.addEventListener("click", () => {
-    const v = parseCapacity(capacityAllInput.value);
-    if (v === null) {
-      capacityError.textContent = "일괄 입력할 정원을 0~99 사이의 정수로 입력해 주세요.";
-      capacityAllInput.focus();
+    for (const slot of dashboard.slots) {
+      const card = slotCards.get(slot.id);
+      const capacity = card.querySelector('[name="capacity"]');
+      const duration = card.querySelector('[name="durationMinutes"]');
+      const validCapacity = capacity.validity.valid;
+      const validDuration = duration.validity.valid;
+      const capacityChanged = !validCapacity || capacity.valueAsNumber !== slot.capacity;
+      const durationChanged = !validDuration || duration.valueAsNumber !== slot.durationMinutes;
+      const usedCount = used[slot.id] || 0;
+      const over = validCapacity && capacity.valueAsNumber < usedCount;
+
+      changed ||= capacityChanged || durationChanged;
+      card.classList.toggle("is-changed", capacityChanged || durationChanged);
+      card.classList.toggle("is-under", over);
+      capacity.setAttribute("aria-invalid", String(!validCapacity));
+      duration.setAttribute("aria-invalid", String(!validDuration));
+      card.querySelector(".slot-settings-time").textContent =
+        validDuration ? previewSlotTime(slot, duration.valueAsNumber) : slot.time;
+      card.querySelector(".slot-settings-used").textContent =
+        over ? `신청 ${usedCount}팀 · ${usedCount - capacity.valueAsNumber}팀 초과` : `신청 ${usedCount}팀`;
+
+      if (!validCapacity) error ||= `${slot.label} 정원은 0~99팀 사이의 정수로 입력해 주세요.`;
+      if (!validDuration) error ||= `${slot.label} 체험 시간은 1~${duration.max}분 사이의 정수로 입력해 주세요.`;
+      if (validCapacity && capacityChanged) {
+        capacities[slot.id] = capacity.valueAsNumber;
+        if (over) reducedCapacities.push(`${slot.label} · 신청 ${usedCount}팀 → 정원 ${capacity.valueAsNumber}팀`);
+      }
+      if (validDuration && durationChanged) durations[slot.id] = duration.valueAsNumber;
+    }
+
+    saveSlotsBtn.disabled = savingSlots || !changed || Boolean(error);
+    resetSlotsBtn.disabled = savingSlots || !changed;
+    if (slotSettingsError.textContent !== error) slotSettingsError.textContent = error;
+    return { capacities, durations, reducedCapacities };
+  }
+
+  function fillSlots(button) {
+    const input = button.parentElement.querySelector("input");
+    const field = button.dataset.fill;
+    slotSettingsStatus.textContent = "";
+    if (!input.value || !input.validity.valid) {
+      slotSettingsStatus.textContent = field === "capacity"
+        ? "일괄 입력할 정원을 0~99팀 사이의 정수로 적어 주세요."
+        : `일괄 입력할 시간을 1~${input.max}분 사이의 정수로 적어 주세요.`;
+      input.focus();
       return;
     }
-    capacityGrid.querySelectorAll("[data-cap-id]").forEach((input) => {
-      input.value = String(v);
+    slotSettingsGrid.querySelectorAll(`[name="${field}"]`).forEach((slotInput) => {
+      slotInput.value = String(input.valueAsNumber);
     });
-    refreshCapacityMarks();
+    refreshSlotDraft();
+  }
+
+  slotSettingsForm.addEventListener("input", (event) => {
+    slotSettingsStatus.textContent = "";
+    if (slotSettingsGrid.contains(event.target)) refreshSlotDraft();
   });
 
-  resetCapacityBtn.addEventListener("click", () => renderCapacityForm(true));
-
-  saveCapacityBtn.addEventListener("click", async () => {
-    const used = usedBySlot();
-    const capacities = {};
-    const under = [];
-    capacityGrid.querySelectorAll("[data-cap-id]").forEach((input) => {
-      const slot = getSlotById(input.dataset.capId);
-      const v = parseCapacity(input.value);
-      if (v === null || v === slot.capacity) return;
-      capacities[slot.id] = v;
-      if (v < (used[slot.id] || 0)) {
-        under.push(`${slot.label}: 신청 ${used[slot.id]}팀 → 정원 ${v}팀`);
+  for (const button of slotSettingsForm.querySelectorAll("[data-fill]")) {
+    button.addEventListener("click", () => fillSlots(button));
+    button.parentElement.querySelector("input").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        fillSlots(button);
       }
     });
-    if (Object.keys(capacities).length === 0) return;
+  }
+
+  resetSlotsBtn.addEventListener("click", () => {
+    slotSettingsForm.reset();
+    slotSettingsStatus.textContent = "";
+    refreshSlotDraft();
+  });
+
+  slotSettingsForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (saveSlotsBtn.disabled) return;
+    const { capacities, durations, reducedCapacities } = refreshSlotDraft();
     if (
-      under.length > 0 &&
+      reducedCapacities.length &&
       !confirm(
-        `이미 신청한 팀보다 정원이 작아지는 회차가 있습니다.\n\n${under.join("\n")}\n\n` +
-          "늦게 신청한 팀부터 '정원 초과'로 표시되고 확정 명단에서 빠집니다. 계속할까요?"
+        `${reducedCapacities.join("\n")}\n\n` +
+        "정원을 넘긴 팀은 접수가 늦은 순서대로 확정 명단에서 빠집니다. 저장할까요?"
       )
-    ) {
-      return;
-    }
-    saveCapacityBtn.disabled = true;
+    ) return;
+
+    savingSlots = true;
+    slotSettingsFields.disabled = true;
+    slotSettingsStatus.textContent = "저장 중…";
     try {
-      const data = await adminFetch("/api/admin/capacities", {
-        method: "PUT",
-        body: JSON.stringify({ capacities }),
+      const data = await adminFetch("/api/admin/slot-settings", {
+        method: "PATCH",
+        body: JSON.stringify({ capacities, durations }),
       });
-      capacityDirty = false;
+      slotSettingsForm.reset();
       applyDashboardData(data);
+      slotSettingsStatus.textContent = "회차 설정을 저장했습니다.";
     } catch (err) {
-      capacityError.textContent = err.message;
-      refreshCapacityMarks();
+      slotSettingsStatus.textContent = err.message;
+    } finally {
+      savingSlots = false;
+      slotSettingsFields.disabled = false;
+      refreshSlotDraft();
     }
   });
 
   function applyDashboardData(data) {
     dashboard = data;
-    renderCapacityForm();
+    dashboardRevision += 1;
+    renderSlotSettings();
     populateSlotFilter();
-    renderLotterySection();
+    renderDeadlineSection();
     renderStats();
     renderSlotOverview();
     renderTable();
   }
 
   async function loadDashboard(silent = false) {
+    if (savingSlots) return;
+    const revision = dashboardRevision;
     try {
       const data = await adminFetch("/api/admin/dashboard");
-      applyDashboardData(data);
+      if (revision === dashboardRevision && !savingSlots) applyDashboardData(data);
     } catch (err) {
       if (err.status === 401) {
         setAdminToken("");
@@ -464,7 +508,7 @@
     renderAuthState();
   });
 
-  // Lottery & Deadline Events
+  // Deadline Events
   saveDeadlineBtn.addEventListener("click", async () => {
     if (!deadlineInput.value) {
       alert("마감 기한을 선택해 주세요.");
@@ -482,7 +526,7 @@
     }
   });
 
-  runLotteryBtn.addEventListener("click", async () => {
+  closeBtn.addEventListener("click", async () => {
     if (!confirm("지금 신청 접수를 마감할까요? 신청 페이지에 확정 명단이 공개됩니다.")) return;
     try {
       const data = await adminFetch("/api/admin/close", { method: "POST" });
@@ -558,7 +602,7 @@
     if (!dashboard || dashboard.registrations.length === 0) {
       return;
     }
-    if (!confirm("서버 DB에 저장된 모든 신청 내역을 삭제할까요?")) return;
+    if (!confirm("모든 회차의 신청 내역을 삭제할까요?")) return;
     try {
       const data = await adminFetch("/api/admin/registrations", { method: "DELETE" });
       applyDashboardData(data);
