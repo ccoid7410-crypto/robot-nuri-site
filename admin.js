@@ -227,13 +227,13 @@
 
         return `
           <tr class="${checked ? "is-checked-row" : ""}">
-            <td class="mono">${escapeHtml(entry.ticketNo)}</td>
-            <td>${slot ? `${slot.label} <span class="mono">${slot.time}</span>` : entry.slotId}</td>
-            <td>${entry.mode === "pair" ? "2인 페어" : "1인 개인"}</td>
-            <td>${p1 ? `<span class="mono">${escapeHtml(p1.studentId)}</span> ${escapeHtml(p1.name)}` : "-"}</td>
-            <td>${p2 ? `<span class="mono">${escapeHtml(p2.studentId)}</span> ${escapeHtml(p2.name)}` : "-"}</td>
-            <td>${assignHtml}</td>
-            <td>
+            <td class="mono" data-label="접수번호">${escapeHtml(entry.ticketNo)}</td>
+            <td data-label="시간대"><span>${slot ? `${slot.label} <span class="mono">${slot.time}</span>` : entry.slotId}</span></td>
+            <td data-label="구분">${entry.mode === "pair" ? "2인 페어" : "1인 개인"}</td>
+            <td data-label="참가자 1"><span>${p1 ? `<span class="mono">${escapeHtml(p1.studentId)}</span> ${escapeHtml(p1.name)}` : "-"}</span></td>
+            <td data-label="참가자 2" class="${p2 ? "" : "cell-empty"}"><span>${p2 ? `<span class="mono">${escapeHtml(p2.studentId)}</span> ${escapeHtml(p2.name)}` : "-"}</span></td>
+            <td data-label="선착순">${assignHtml}</td>
+            <td data-label="체크인">
               <button
                 type="button"
                 class="btn-small ${checked ? "btn-checked" : ""}"
@@ -242,7 +242,7 @@
                 ${checked ? "완료" : "대기"}
               </button>
             </td>
-            <td>
+            <td data-label="관리">
               <button type="button" class="btn-small btn-danger-outline" data-del-id="${entry.id}">
                 삭제
               </button>

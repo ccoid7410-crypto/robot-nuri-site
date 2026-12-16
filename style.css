@@ -13,9 +13,16 @@
   --ok-soft: #e9f5ee;
   --danger: #b93829;
   --danger-soft: #fdf0ee;
-  /* 궁서: Windows 기본 탑재(궁서/궁서체), macOS는 GungSeo. 없는 기기(대부분 휴대폰)는 명조 계열로 대체 */
-  --mono: "GungsuhChe", "궁서체", "Gungsuh", "궁서", "GungSeo", "AppleMyungjo", serif;
-  --sans: "Gungsuh", "궁서", "GungSeo", "AppleMyungjo", "Batang", "바탕", serif;
+  /* 웹폰트(Google Fonts): 본문 고운돋움, 제목 고운바탕, 숫자 IBM Plex Mono — 폰에서도 동일하게 보임 */
+  --sans: "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --serif: "Gowun Batang", "AppleMyungjo", "Batang", serif;
+  --mono: "IBM Plex Mono", "Gowun Dodum", ui-monospace, monospace;
+}
+
+h1,
+h2,
+.ticket-no {
+  font-family: var(--serif);
 }
 
 * {
@@ -958,5 +965,72 @@ body {
   }
   .btn-primary {
     width: 100%;
+  }
+
+  /* 관리자 명단: 폰에서는 가로 스크롤 대신 한 건씩 카드로 */
+  .table-wrap {
+    border: none;
+    overflow: visible;
+  }
+  .admin-table thead {
+    display: none;
+  }
+  .admin-table,
+  .admin-table tbody,
+  .admin-table tr,
+  .admin-table td {
+    display: block;
+    width: 100%;
+  }
+  .admin-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    margin-bottom: 10px;
+    padding: 6px 0;
+  }
+  .admin-table tr.is-checked-row {
+    border-color: var(--ok);
+  }
+  .admin-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-bottom: none;
+    padding: 6px 12px;
+    white-space: normal;
+    text-align: right;
+  }
+  .admin-table td::before {
+    content: attr(data-label);
+    color: var(--ink-sub);
+    font-family: var(--sans);
+    font-size: 12px;
+    text-align: left;
+    flex-shrink: 0;
+  }
+  .admin-table td.cell-empty,
+  .admin-table td.empty-cell::before {
+    display: none;
+  }
+  .admin-table td.empty-cell {
+    display: block;
+  }
+  .admin-table td .btn-small {
+    min-width: 72px;
+    padding: 8px 12px;
+  }
+  /* 체크인·삭제 버튼은 한 줄에 나란히 */
+  .admin-table td[data-label="체크인"],
+  .admin-table td[data-label="관리"] {
+    width: 50%;
+  }
+  .admin-table td[data-label="관리"] {
+    justify-content: flex-end;
+  }
+  .admin-table td[data-label="관리"]::before {
+    display: none;
   }
 }

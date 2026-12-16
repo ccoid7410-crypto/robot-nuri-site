@@ -217,6 +217,8 @@
 
     if (!selectedSlotId) {
       slotError.textContent = "체험할 시간대를 먼저 선택해 주세요.";
+      // 폰에서는 제출 버튼이 맨 아래라 메시지가 화면 밖에 있으므로 시간대 목록으로 이동
+      slotGrid.scrollIntoView({ behavior: "smooth", block: "center" });
       return false;
     }
 
@@ -298,6 +300,7 @@
     applicationView.classList.add("is-hidden");
     receiptView.classList.remove("is-hidden");
     renderMyRegs();
+    receiptView.scrollIntoView({ block: "start" });
   }
 
   async function resetToForm() {
@@ -443,6 +446,8 @@
     } catch (err) {
       formError.textContent = err.message;
       await fetchAndRenderState();
+      // 정원이 차서 선택이 풀렸으면 시간대 목록으로, 아니면 오류 문구로 이동
+      (selectedSlotId ? formError : slotGrid).scrollIntoView({ behavior: "smooth", block: "center" });
     } finally {
       submitBtn.disabled = false;
     }
@@ -452,7 +457,7 @@
 
   cancelThisBtn.addEventListener("click", async () => {
     if (!lastCreated) return;
-    if (!confirm("방금 접수한 신청을 취소할까요?")) return;
+    if (!confirm("이 신청을 취소할까요? 취소하면 자리가 다른 사람에게 넘어갑니다.")) return;
     try {
       await apiFetch(`/api/registrations/${encodeURIComponent(lastCreated.id)}`, {
         method: "DELETE",
