@@ -571,50 +571,121 @@ body {
 
 .admin-slot-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
   gap: 8px;
 }
 
 .admin-slot-card {
-  appearance: none;
-  text-align: left;
   background: var(--surface);
-  border: 1.5px solid var(--line);
-  padding: 10px 12px;
-  cursor: pointer;
-  font-family: inherit;
-  color: var(--ink);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  border: 1px solid var(--line);
 }
 
-.admin-slot-card:hover {
-  border-color: var(--ink);
+.admin-slot-card:hover,
+.admin-slot-card[open] {
+  border-color: var(--line);
 }
 
 .admin-slot-card.is-selected {
   border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-.admin-slot-card.is-full .admin-slot-top .mono {
+.admin-slot-card.is-full .admin-slot-count {
   color: var(--danger);
-  font-weight: 600;
+}
+
+.admin-slot-summary {
+  display: grid;
+  gap: 3px;
+  position: relative;
+  list-style: none;
+  padding: 10px 26px 10px 12px;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.admin-slot-summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-slot-summary::after {
+  content: "";
+  position: absolute;
+  inset: 15px 12px auto auto;
+  width: 6px;
+  height: 6px;
+  border: solid var(--ink-sub);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.admin-slot-card[open] > .admin-slot-summary::after {
+  transform: translateY(3px) rotate(225deg);
+}
+
+.admin-slot-summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .admin-slot-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0 6px;
   font-size: 13.5px;
+}
+
+.admin-slot-count {
+  color: var(--ink-sub);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .admin-slot-time {
   font-family: var(--mono);
   font-size: 12px;
   color: var(--ink-sub);
+}
+
+.admin-slot-roster {
+  padding: 0 12px 10px;
+}
+
+.admin-slot-teams {
+  list-style: none;
+  margin: 0 0 9px;
+  padding: 0;
+}
+
+.admin-slot-team {
+  display: flex;
+  gap: 7px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.admin-slot-team strong {
+  flex-shrink: 0;
+}
+
+.admin-slot-team-names {
+  overflow-wrap: anywhere;
+}
+
+.admin-slot-over {
+  display: block;
+  color: var(--danger);
+}
+
+.admin-slot-empty {
+  margin: 0 0 9px;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-sub);
+  font-size: 12px;
 }
 
 .admin-controls {
@@ -1088,7 +1159,7 @@ body {
 @media (max-width: 600px) {
   .meta-grid,
   .admin-slot-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .slot-grid,
   .mode-grid,

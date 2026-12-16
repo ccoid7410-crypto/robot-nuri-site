@@ -49,6 +49,7 @@
   const reopenBtn = document.getElementById("reopen-btn");
 
   const adminSlotGrid = document.getElementById("admin-slot-grid");
+  const slotOverviewCards = new Map();
   const clearSlotFilterBtn = document.getElementById("clear-slot-filter-btn");
   const listCountDesc = document.getElementById("list-count-desc");
 
@@ -73,6 +74,8 @@
       setAdminToken("");
       adminDashboard.classList.add("is-hidden");
       authGate.classList.remove("is-hidden");
+      adminSlotGrid.replaceChildren();
+      slotOverviewCards.clear();
 
       if (!status.hasPassword) {
         setupForm.classList.remove("is-hidden");
@@ -129,37 +132,61 @@
   }
 
   function renderSlotOverview() {
-    const activeSlot = slotFilter.value;
-    adminSlotGrid.innerHTML = "";
+    const teamsBySlot = new Map(dashboard.slots.map((slot) => [slot.id, []]));
+    for (const entry of dashboard.registrations) {
+      teamsBySlot.get(entry.slotId)?.push(entry);
+    }
 
-    dashboard.slots.forEach((slot) => {
-      const used = dashboard.registrations.filter((r) => r.slotId === slot.id).length;
-      const isOver = used >= slot.capacity;
-      const isSelected = activeSlot === slot.id;
+    for (const slot of dashboard.slots) {
+      if (!slotOverviewCards.has(slot.id)) {
+        const card = document.createElement("details");
+        card.className = "admin-slot-card";
+        card.innerHTML = `
+          <summary class="admin-slot-summary">
+            <span class="admin-slot-top">
+              <strong>${slot.label}</strong>
+              <span class="admin-slot-count"></span>
+            </span>
+            <span class="admin-slot-time"></span>
+          </summary>
+          <div class="admin-slot-roster">
+            <ol class="admin-slot-teams" role="list"></ol>
+            <p class="admin-slot-empty">신청한 팀이 없습니다.</p>
+            <button type="button" class="btn-small" aria-label="이 회차만 보기 (${slot.label})">이 회차만 보기</button>
+          </div>
+        `;
+        card.querySelector("button").addEventListener("click", () => {
+          slotFilter.value = slotFilter.value === slot.id ? "all" : slot.id;
+          renderSlotOverview();
+          renderTable();
+        });
+        slotOverviewCards.set(slot.id, card);
+        adminSlotGrid.appendChild(card);
+      }
 
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.setAttribute("aria-pressed", String(isSelected));
-      btn.className =
-        "admin-slot-card" +
-        (isSelected ? " is-selected" : "") +
-        (isOver ? " is-full" : "");
-      btn.innerHTML = `
-        <span class="admin-slot-top">
-          <strong>${slot.label}</strong>
-          <span class="mono">${used}/${slot.capacity}</span>
-        </span>
-        <span class="admin-slot-time">${slot.time}${isOver ? " · 마감" : ""}</span>
-      `;
+      const card = slotOverviewCards.get(slot.id);
+      const teams = teamsBySlot.get(slot.id);
+      const isFull = teams.length >= slot.capacity;
+      const isSelected = slotFilter.value === slot.id;
+      card.classList.toggle("is-full", isFull);
+      card.classList.toggle("is-selected", isSelected);
+      card.querySelector(".admin-slot-count").textContent = `${teams.length}/${slot.capacity}팀`;
+      card.querySelector(".admin-slot-time").textContent = `${slot.time}${isFull ? " · 마감" : ""}`;
+      card.querySelector("button").setAttribute("aria-pressed", String(isSelected));
 
-      btn.addEventListener("click", () => {
-        slotFilter.value = slotFilter.value === slot.id ? "all" : slot.id;
-        renderSlotOverview();
-        renderTable();
-      });
-
-      adminSlotGrid.appendChild(btn);
-    });
+      const list = card.querySelector(".admin-slot-teams");
+      list.hidden = teams.length === 0;
+      card.querySelector(".admin-slot-empty").hidden = teams.length > 0;
+      list.innerHTML = teams.map((entry) => `
+        <li class="admin-slot-team">
+          <strong>${entry.slotOrder}팀</strong>
+          <span class="admin-slot-team-names">
+            ${entry.participants.map((person) => escapeHtml(person.name)).join(" · ")}
+            ${entry.confirmed ? "" : '<small class="admin-slot-over">정원 초과</small>'}
+          </span>
+        </li>
+      `).join("");
+    }
   }
 
   function getFilteredList() {
