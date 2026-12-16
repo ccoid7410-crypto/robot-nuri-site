@@ -88,6 +88,19 @@
     saveMyRegs(loadMyRegs().filter((x) => x.id !== id));
   }
 
+  function forgetRemovedSlots() {
+    const saved = loadMyRegs();
+    const remaining = saved.filter((registration) => !registration.slotId || getSlotById(registration.slotId));
+    if (remaining.length !== saved.length) saveMyRegs(remaining);
+
+    const receiptTime = receiptDetails.querySelector("[data-receipt-slot]");
+    if (!receiptView.classList.contains("is-hidden") && receiptTime && !getSlotById(receiptTime.dataset.receiptSlot)) {
+      lastCreated = null;
+      receiptView.classList.add("is-hidden");
+      slotMessage = "신청한 회차가 삭제되어 신청이 취소됐어요.";
+    }
+  }
+
   function renderMyRegs() {
     const list = loadMyRegs();
     const closed = serverState && serverState.settings && serverState.settings.isClosed;
@@ -154,7 +167,10 @@
     slotGrid.innerHTML = "";
 
     const selected = getSlotById(selectedSlotId);
-    if (selected && selected[spaceKey] === 0) {
+    if (selectedSlotId && !selected) {
+      selectedSlotId = null;
+      if (!slotMessage) slotMessage = "선택한 회차가 삭제됐어요. 다른 시간을 골라 주세요.";
+    } else if (selected && selected[spaceKey] === 0) {
       selectedSlotId = null;
       slotMessage = isPair && selected.singleSpots > 0
         ? `${selected.label}는 2인 신청이 마감됐어요. 다른 시간을 골라 주세요.`
@@ -194,9 +210,9 @@
       slotGrid.appendChild(btn);
     }
 
-    const availabilityMessage = noSpaces
+    const availabilityMessage = slotMessage || (noSpaces
       ? `모든 회차의 ${isPair ? "2인 " : ""}신청이 마감됐어요.`
-      : slotMessage;
+      : "");
     if (slotError.textContent !== availabilityMessage) slotError.textContent = availabilityMessage;
     submitBtn.disabled = submitting || noSpaces;
   }
@@ -294,6 +310,13 @@
   }
 
   function showReceipt(entry) {
+    if (serverState && !getSlotById(entry.slotId)) {
+      forgetReg(entry.id);
+      lastCreated = null;
+      slotMessage = "신청한 회차가 삭제되어 신청이 취소됐어요.";
+      renderPageState();
+      return;
+    }
     receiptTicket.textContent = entry.ticketNo;
 
     const participantRows = entry.participants
@@ -406,6 +429,7 @@
 
   function renderPageState() {
     if (!serverState) return;
+    forgetRemovedSlots();
     const { settings, totalCount } = serverState;
     totalCountEl.textContent = String(totalCount || 0);
     metaDeadline.textContent = settings.manualClosed

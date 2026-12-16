@@ -265,6 +265,13 @@
   const saveSlotsBtn = document.getElementById("save-slots-btn");
   const resetSlotsBtn = document.getElementById("reset-slots-btn");
   const durationAllInput = document.getElementById("duration-all");
+  const scheduleForm = document.getElementById("schedule-form");
+  const scheduleFields = scheduleForm.querySelector("fieldset");
+  const scheduleStartInput = document.getElementById("schedule-start");
+  const scheduleCountInput = document.getElementById("schedule-count");
+  const saveScheduleBtn = document.getElementById("save-schedule-btn");
+  const scheduleRemoval = document.getElementById("schedule-removal");
+  const scheduleStatus = document.getElementById("schedule-status");
   const slotCards = new Map();
   let savingSlots = false;
 
@@ -273,6 +280,76 @@
     input.defaultValue = String(value);
     if (!isEdited) input.value = input.defaultValue;
   }
+
+  function refreshScheduleDraft() {
+    const slotCount = scheduleCountInput.valueAsNumber;
+    const startTime = scheduleStartInput.value;
+    const validCount = scheduleCountInput.validity.valid;
+    const removed = validCount ? dashboard.slots.slice(slotCount) : [];
+    const removedIds = new Set(removed.map((slot) => slot.id));
+    const deletedRegistrationCount = removed.length
+      ? dashboard.registrations.filter((entry) => removedIds.has(entry.slotId)).length
+      : 0;
+    const removedRange = removed.length > 1
+      ? `${removed[0].label}~${removed.at(-1).label}`
+      : removed[0]?.label;
+    let message = "";
+    if (removedRange) {
+      message = `${removedRange} 삭제 예정`;
+      if (deletedRegistrationCount) message += ` · 해당 회차의 신청 ${deletedRegistrationCount}건도 삭제됩니다.`;
+    }
+    if (scheduleRemoval.textContent !== message) scheduleRemoval.textContent = message;
+
+    const changed = startTime !== dashboard.schedule.startTime || slotCount !== dashboard.slots.length;
+    saveScheduleBtn.disabled = savingSlots || !changed || !validCount || !scheduleStartInput.validity.valid;
+    return { startTime, slotCount, deletedRegistrationCount };
+  }
+
+  function renderScheduleSettings() {
+    syncSavedValue(scheduleStartInput, dashboard.schedule.startTime);
+    syncSavedValue(scheduleCountInput, dashboard.slots.length);
+    scheduleFields.disabled = savingSlots;
+    refreshScheduleDraft();
+  }
+
+  function setSettingsBusy(busy) {
+    savingSlots = busy;
+    scheduleFields.disabled = busy;
+    slotSettingsFields.disabled = busy;
+  }
+
+  scheduleForm.addEventListener("input", () => {
+    scheduleStatus.textContent = "";
+    refreshScheduleDraft();
+  });
+
+  scheduleForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (saveScheduleBtn.disabled) return;
+    const draft = refreshScheduleDraft();
+    if (draft.deletedRegistrationCount && !confirm(`${scheduleRemoval.textContent}\n계속할까요?`)) return;
+
+    setSettingsBusy(true);
+    scheduleStatus.textContent = "저장 중…";
+    let reload = false;
+    try {
+      const data = await adminFetch("/api/admin/schedule", {
+        method: "PATCH",
+        body: JSON.stringify({ ...draft, revision: dashboard.schedule.revision }),
+      });
+      scheduleForm.reset();
+      applyDashboardData(data);
+      scheduleStatus.textContent = "일정을 저장했습니다.";
+    } catch (err) {
+      scheduleStatus.textContent = err.message;
+      reload = err.status === 409;
+    } finally {
+      setSettingsBusy(false);
+      refreshScheduleDraft();
+      refreshSlotDraft();
+    }
+    if (reload) await loadDashboard(true);
+  });
 
   function startMinutes(slot) {
     const [hours, minutes] = slot.startTime.split(":").map(Number);
@@ -287,6 +364,7 @@
   }
 
   function renderSlotSettings() {
+    slotSettingsForm.classList.toggle("is-hidden", dashboard.slots.length === 0);
     for (const slot of dashboard.slots) {
       if (!slotCards.has(slot.id)) {
         const card = document.createElement("div");
@@ -325,7 +403,7 @@
       syncSavedValue(card.querySelector('[name="capacity"]'), slot.capacity);
       syncSavedValue(duration, slot.durationMinutes);
     }
-    durationAllInput.max = String(Math.min(...dashboard.slots.map((slot) => 24 * 60 - startMinutes(slot))));
+    durationAllInput.max = String(Math.min(24 * 60, ...dashboard.slots.map((slot) => 24 * 60 - startMinutes(slot))));
     slotSettingsFields.disabled = savingSlots;
     refreshSlotDraft();
   }
@@ -423,8 +501,7 @@
       )
     ) return;
 
-    savingSlots = true;
-    slotSettingsFields.disabled = true;
+    setSettingsBusy(true);
     slotSettingsStatus.textContent = "저장 중…";
     try {
       const data = await adminFetch("/api/admin/slot-settings", {
@@ -437,8 +514,8 @@
     } catch (err) {
       slotSettingsStatus.textContent = err.message;
     } finally {
-      savingSlots = false;
-      slotSettingsFields.disabled = false;
+      setSettingsBusy(false);
+      refreshScheduleDraft();
       refreshSlotDraft();
     }
   });
@@ -446,6 +523,19 @@
   function applyDashboardData(data) {
     dashboard = data;
     dashboardRevision += 1;
+    const activeSlotIds = new Set(dashboard.slots.map((slot) => slot.id));
+    for (const cards of [slotCards, slotOverviewCards]) {
+      for (const [id, card] of cards) {
+        if (activeSlotIds.has(id)) continue;
+        card.remove();
+        cards.delete(id);
+      }
+    }
+    for (const option of Array.from(slotFilter.options)) {
+      if (option.value !== "all" && !activeSlotIds.has(option.value)) option.remove();
+    }
+    if (!slotFilter.value) slotFilter.value = "all";
+    renderScheduleSettings();
     renderSlotSettings();
     populateSlotFilter();
     renderDeadlineSection();

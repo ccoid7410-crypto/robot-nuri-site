@@ -13,7 +13,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictInt
 
 KST = timezone(timedelta(hours=9))
 BASE_DIR = Path(__file__).resolve().parent
@@ -21,19 +21,13 @@ DATA_DIR = Path(os.environ.get("DATA_DIR", BASE_DIR / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "robot_nuri.db"
 
-TIME_SLOTS = [
-    {"id": "t1", "label": "1회차", "startTime": "10:00", "capacity": 3},
-    {"id": "t2", "label": "2회차", "startTime": "10:35", "capacity": 3},
-    {"id": "t3", "label": "3회차", "startTime": "11:10", "capacity": 3},
-    {"id": "t4", "label": "4회차", "startTime": "13:00", "capacity": 3},
-    {"id": "t5", "label": "5회차", "startTime": "13:35", "capacity": 3},
-    {"id": "t6", "label": "6회차", "startTime": "14:10", "capacity": 3},
-    {"id": "t7", "label": "7회차", "startTime": "14:45", "capacity": 3},
-    {"id": "t8", "label": "8회차", "startTime": "15:20", "capacity": 3},
-]
-SLOT_IDS = {s["id"] for s in TIME_SLOTS}
+DEFAULT_START = "10:00"
+DEFAULT_SLOT_OFFSETS = (0, 35, 70, 180, 215, 250, 285, 320)
+DEFAULT_CAPACITY = 3
 DEFAULT_DURATION = 25
+SLOT_GAP = 10
 MAX_CAPACITY = 99
+MINUTES_PER_DAY = 24 * 60
 
 
 def minutes_since_midnight(time: str) -> int:
@@ -41,7 +35,9 @@ def minutes_since_midnight(time: str) -> int:
     return hours * 60 + minutes
 
 
-MAX_DURATIONS = {s["id"]: 24 * 60 - minutes_since_midnight(s["startTime"]) for s in TIME_SLOTS}
+def format_time(total_minutes: int) -> str:
+    hours, minutes = divmod(total_minutes, 60)
+    return f"{hours:02d}:{minutes:02d}"
 
 db_lock = threading.Lock()
 conn = sqlite3.connect(DB_PATH, check_same_thread=False)
@@ -108,6 +104,10 @@ def init_db() -> None:
         conn.execute(
             "INSERT OR IGNORE INTO settings (key, value) VALUES ('manual_closed', '0')"
         )
+        if get_setting("last_ticket_number") is None:
+            rows = conn.execute("SELECT ticket_no FROM registrations").fetchall()
+            last_ticket = max((int(re.sub(r"\D", "", row["ticket_no"]) or "0") for row in rows), default=0)
+            set_setting("last_ticket_number", str(last_ticket))
 
 
 def migrate_team_numbers() -> None:
@@ -129,9 +129,6 @@ def migrate_team_numbers() -> None:
         conn.execute("UPDATE registrations SET team_no = ? WHERE id = ?", (team_no, row["id"]))
 
 
-init_db()
-
-
 def get_setting(key: str, default: Optional[str] = None) -> Optional[str]:
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
     return row["value"] if row else default
@@ -146,6 +143,9 @@ def set_setting(key: str, value: Optional[str]) -> None:
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (key, value),
         )
+
+
+init_db()
 
 
 def load_settings_dict() -> dict:
@@ -194,26 +194,41 @@ def load_slot_overrides(key: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def get_capacities() -> dict:
-    saved = load_slot_overrides("slot_capacity_json")
-    capacities = {s["id"]: s["capacity"] for s in TIME_SLOTS}
-    for sid, value in saved.items():
-        if sid in capacities and type(value) is int and 0 <= value <= MAX_CAPACITY:
-            capacities[sid] = value
-    return capacities
+def load_schedule() -> dict:
+    saved = load_slot_overrides("slot_schedule_json")
+    if saved:
+        return saved
+
+    capacities = load_slot_overrides("slot_capacity_json")
+    durations = load_slot_overrides("slot_duration_json")
+    start = minutes_since_midnight(DEFAULT_START)
+    slots = []
+    for number, offset in enumerate(DEFAULT_SLOT_OFFSETS, 1):
+        sid = f"t{number}"
+        capacity = capacities.get(sid, DEFAULT_CAPACITY)
+        if type(capacity) is not int or not 0 <= capacity <= MAX_CAPACITY:
+            capacity = DEFAULT_CAPACITY
+        duration = durations.get(sid, DEFAULT_DURATION)
+        if type(duration) is not int or not 1 <= duration <= MINUTES_PER_DAY - start - offset:
+            duration = DEFAULT_DURATION
+        slots.append({"id": sid, "offset": offset, "capacity": capacity, "durationMinutes": duration})
+    return {"startTime": DEFAULT_START, "revision": 0, "slots": slots}
 
 
-def get_durations() -> dict:
-    saved = load_slot_overrides("slot_duration_json")
-    durations = dict.fromkeys(SLOT_IDS, DEFAULT_DURATION)
-    for sid, value in saved.items():
-        if sid in durations and type(value) is int and 1 <= value <= MAX_DURATIONS[sid]:
-            durations[sid] = value
-    return durations
+def save_schedule(schedule: dict) -> None:
+    schedule["revision"] += 1
+    set_setting("slot_schedule_json", json.dumps(schedule))
+
+
+def validate_schedule_times(schedule: dict) -> None:
+    start = minutes_since_midnight(schedule["startTime"])
+    for number, slot in enumerate(schedule["slots"], 1):
+        if start + slot["offset"] + slot["durationMinutes"] > MINUTES_PER_DAY:
+            raise HTTPException(status_code=400, detail=f"{number}회차가 자정을 넘깁니다. 시작 시각, 회차 수 또는 체험 시간을 조정해 주세요.")
 
 
 def group_registrations(registrations: List[dict]) -> dict:
-    groups = {sid: {} for sid in SLOT_IDS}
+    groups = {}
     for registration in registrations:
         teams = groups.setdefault(registration["slotId"], {})
         teams.setdefault(registration["teamNo"], []).append(registration)
@@ -224,27 +239,27 @@ def has_single_space(team: List[dict]) -> bool:
     return len(team) == 1 and team[0]["mode"] == "single"
 
 
-def current_slots(teams_by_slot: dict) -> List[dict]:
-    caps = get_capacities()
-    durations = get_durations()
+def current_slots(schedule: dict, teams_by_slot: dict) -> List[dict]:
+    start = minutes_since_midnight(schedule["startTime"])
     slots = []
-    for slot in TIME_SLOTS:
-        sid = slot["id"]
-        start = slot["startTime"]
-        duration = durations[sid]
-        hours, minutes = divmod(minutes_since_midnight(start) + duration, 60)
-        teams = teams_by_slot[sid]
-        capacity = caps[sid]
+    for number, slot in enumerate(schedule["slots"], 1):
+        slot_start = start + slot["offset"]
+        start_time = format_time(slot_start)
+        duration = slot["durationMinutes"]
+        teams = teams_by_slot.get(slot["id"], [])
+        capacity = slot["capacity"]
         empty_teams = max(capacity - len(teams), 0)
         single_spaces = sum(has_single_space(team) for team in teams[:capacity])
         slots.append({
-            **slot,
+            "id": slot["id"],
+            "label": f"{number}회차",
+            "startTime": start_time,
             "capacity": capacity,
             "used": len(teams),
             "singleSpots": 2 * empty_teams + single_spaces,
             "pairSpots": empty_teams,
             "durationMinutes": duration,
-            "time": f"{start} – {hours:02d}:{minutes:02d}",
+            "time": f"{start_time} – {format_time(slot_start + duration)}",
         })
     return slots
 
@@ -303,6 +318,13 @@ class SlotSettingsIn(CapacitiesIn):
     durations: dict
 
 
+class ScheduleIn(BaseModel):
+    startTime: str
+    slotCount: StrictInt
+    revision: StrictInt
+    deletedRegistrationCount: StrictInt
+
+
 app = FastAPI(title="Robot Nuri Booth")
 app.add_middleware(GZipMiddleware, minimum_size=256)
 
@@ -321,17 +343,18 @@ async def no_stale_cache(request, call_next):
 
 @app.get("/api/state")
 def api_get_state():
-    with db_lock:
+    with db_lock, conn:
+        conn.execute("BEGIN")
         settings = load_settings_dict()
         regs = load_all_registrations()
         teams_by_slot = group_registrations(regs)
-        slots_out = current_slots(teams_by_slot)
+        slots_out = current_slots(load_schedule(), teams_by_slot)
         board = None
         if settings["isClosed"]:
             board = {
                 slot["id"]: [
                     summarize_team(team, order)
-                    for order, team in enumerate(teams_by_slot[slot["id"]][:slot["capacity"]], 1)
+                    for order, team in enumerate(teams_by_slot.get(slot["id"], [])[:slot["capacity"]], 1)
                 ]
                 for slot in slots_out
             }
@@ -346,8 +369,6 @@ def api_get_state():
 
 @app.post("/api/registrations", status_code=201)
 def api_create_registration(payload: RegistrationIn):
-    if payload.slotId not in SLOT_IDS:
-        raise HTTPException(status_code=400, detail="올바르지 않은 시간대입니다.")
     if payload.mode not in ("single", "pair"):
         raise HTTPException(status_code=400, detail="올바르지 않은 신청 구분입니다.")
 
@@ -378,12 +399,15 @@ def api_create_registration(payload: RegistrationIn):
         if settings["isClosed"]:
             raise HTTPException(status_code=400, detail="신청이 마감됐어요.")
 
-        capacity = get_capacities()[payload.slotId]
+        slot = next((slot for slot in load_schedule()["slots"] if slot["id"] == payload.slotId), None)
+        if slot is None:
+            raise HTTPException(status_code=409, detail="선택한 회차가 삭제됐어요. 다른 시간을 골라 주세요.")
+        capacity = slot["capacity"]
         if capacity == 0:
             raise HTTPException(status_code=409, detail="이 회차는 신청을 받지 않아요. 다른 시간을 골라 주세요.")
 
         registrations = load_all_registrations()
-        teams = group_registrations(registrations)[payload.slotId]
+        teams = group_registrations(registrations).get(payload.slotId, [])
         team_no = None
         if payload.mode == "single":
             team_no = next((team[0]["teamNo"] for team in teams[:capacity] if has_single_space(team)), None)
@@ -408,12 +432,9 @@ def api_create_registration(payload: RegistrationIn):
                     detail=f"학번 {sid}은 이미 신청돼 있어요. 한 사람당 한 번만 신청할 수 있어요.",
                 )
 
-        max_num = 0
-        for registration in registrations:
-            digits = re.sub(r"\D", "", registration["ticketNo"] or "")
-            if digits:
-                max_num = max(max_num, int(digits))
-        ticket_no = f"#RN-{max_num + 1:03d}"
+        ticket_number = int(get_setting("last_ticket_number") or "0") + 1
+        set_setting("last_ticket_number", str(ticket_number))
+        ticket_no = f"#RN-{ticket_number:03d}"
 
         entry_id = f"{int(now_kst().timestamp() * 1000)}-{secrets.token_hex(3)}"
         cancel_token = secrets.token_urlsafe(16)
@@ -558,11 +579,12 @@ def api_admin_logout(x_admin_token: Optional[str] = Header(default=None)):
 # Admin Dashboard Endpoints
 def build_dashboard_payload() -> dict:
     settings = load_settings_dict()
+    schedule = load_schedule()
     registrations = load_all_registrations()
     groups = group_registrations(registrations)
-    slots = current_slots(groups)
+    slots = current_slots(schedule, groups)
     capacities = {slot["id"]: slot["capacity"] for slot in slots}
-    roster = {}
+    roster = {slot["id"]: [] for slot in slots}
     for sid, teams in groups.items():
         roster[sid] = []
         for order, team in enumerate(teams, 1):
@@ -573,6 +595,7 @@ def build_dashboard_payload() -> dict:
                 entry.update(slotOrder=order, confirmed=confirmed)
     return {
         "slots": slots,
+        "schedule": {"startTime": schedule["startTime"], "revision": schedule["revision"]},
         "settings": settings,
         "registrations": registrations,
         "teams": roster,
@@ -582,7 +605,8 @@ def build_dashboard_payload() -> dict:
 @app.get("/api/admin/dashboard")
 def api_admin_dashboard(x_admin_token: Optional[str] = Header(default=None)):
     require_admin(x_admin_token)
-    with db_lock:
+    with db_lock, conn:
+        conn.execute("BEGIN")
         return build_dashboard_payload()
 
 
@@ -615,28 +639,69 @@ def api_admin_update_slots(
 
 
 def update_slot_settings(capacity_updates: dict, duration_updates: dict) -> dict:
-    for sid, value in capacity_updates.items():
-        if sid not in SLOT_IDS:
-            raise HTTPException(status_code=400, detail="알 수 없는 회차입니다.")
+    for value in capacity_updates.values():
         if type(value) is not int or not 0 <= value <= MAX_CAPACITY:
             raise HTTPException(
                 status_code=400, detail=f"정원은 0~{MAX_CAPACITY} 사이의 정수로 입력해 주세요."
             )
-    for sid, value in duration_updates.items():
-        if sid not in SLOT_IDS:
-            raise HTTPException(status_code=400, detail="알 수 없는 회차입니다.")
-        if type(value) is not int or not 1 <= value <= MAX_DURATIONS[sid]:
-            raise HTTPException(status_code=400, detail="체험 시간은 1분 이상이고 자정까지 끝나야 합니다.")
+    for value in duration_updates.values():
+        if type(value) is not int or value < 1:
+            raise HTTPException(status_code=400, detail="체험 시간은 1분 이상의 정수로 입력해 주세요.")
     with db_lock, conn:
         conn.execute("BEGIN IMMEDIATE")
-        if capacity_updates:
-            caps = get_capacities()
-            caps.update(capacity_updates)
-            set_setting("slot_capacity_json", json.dumps(caps))
-        if duration_updates:
-            durations = get_durations()
-            durations.update(duration_updates)
-            set_setting("slot_duration_json", json.dumps(durations))
+        schedule = load_schedule()
+        slots = {slot["id"]: slot for slot in schedule["slots"]}
+        if (capacity_updates.keys() | duration_updates.keys()) - slots.keys():
+            raise HTTPException(status_code=409, detail="회차 목록이 변경됐어요. 새 목록을 확인해 주세요.")
+        for sid, value in capacity_updates.items():
+            slots[sid]["capacity"] = value
+        for sid, value in duration_updates.items():
+            slots[sid]["durationMinutes"] = value
+        validate_schedule_times(schedule)
+        if capacity_updates or duration_updates:
+            save_schedule(schedule)
+        return build_dashboard_payload()
+
+
+@app.patch("/api/admin/schedule")
+def api_admin_update_schedule(
+    payload: ScheduleIn, x_admin_token: Optional[str] = Header(default=None)
+):
+    require_admin(x_admin_token)
+    if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", payload.startTime):
+        raise HTTPException(status_code=400, detail="시작 시각을 시:분 형식으로 입력해 주세요.")
+    if not 0 <= payload.slotCount <= MINUTES_PER_DAY or payload.deletedRegistrationCount < 0:
+        raise HTTPException(status_code=400, detail="회차 수를 확인해 주세요.")
+
+    with db_lock, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        schedule = load_schedule()
+        if payload.revision != schedule["revision"]:
+            raise HTTPException(status_code=409, detail="일정이 바뀌었어요. 새 일정을 확인한 뒤 다시 저장해 주세요.")
+
+        slots = schedule["slots"]
+        removed_ids = [slot["id"] for slot in slots[payload.slotCount:]]
+        schedule["startTime"] = payload.startTime
+        schedule["slots"] = slots[:payload.slotCount]
+        while len(schedule["slots"]) < payload.slotCount:
+            previous = schedule["slots"][-1] if schedule["slots"] else None
+            schedule["slots"].append({
+                "id": f"t-{secrets.token_hex(8)}",
+                "offset": previous["offset"] + previous["durationMinutes"] + SLOT_GAP if previous else 0,
+                "capacity": previous["capacity"] if previous else DEFAULT_CAPACITY,
+                "durationMinutes": previous["durationMinutes"] if previous else DEFAULT_DURATION,
+            })
+        validate_schedule_times(schedule)
+
+        if removed_ids:
+            placeholders = ",".join("?" for _ in removed_ids)
+            deleted_count = conn.execute(
+                f"SELECT COUNT(*) FROM registrations WHERE slot_id IN ({placeholders})", removed_ids
+            ).fetchone()[0]
+            if deleted_count != payload.deletedRegistrationCount:
+                raise HTTPException(status_code=409, detail="삭제할 회차의 신청 건수가 바뀌었어요. 확인한 뒤 다시 저장해 주세요.")
+            conn.execute(f"DELETE FROM registrations WHERE slot_id IN ({placeholders})", removed_ids)
+        save_schedule(schedule)
         return build_dashboard_payload()
 
 

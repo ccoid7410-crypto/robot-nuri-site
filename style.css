@@ -785,11 +785,31 @@ body {
 }
 
 /* 회차 설정 */
+.schedule-form {
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.schedule-fields,
 .slot-settings-fields {
   min-inline-size: 0;
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.schedule-controls {
+  display: grid;
+  grid-template-columns: minmax(135px, 180px) minmax(75px, 100px) auto;
+  justify-content: start;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.schedule-controls button {
+  white-space: nowrap;
 }
 
 .slot-settings-bulk-title {
@@ -1193,6 +1213,13 @@ body {
 
   .slot-settings-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .schedule-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .schedule-controls button {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
   .slot-settings-card {
     padding: 9px;

@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect x=%2730%27 y=%274%27 width=%274%27 height=%2710%27 fill=%27%231a1917%27/%3E%3Ccircle cx=%2732%27 cy=%274%27 r=%274%27 fill=%27%231d4ed8%27/%3E%3Crect x=%278%27 y=%2714%27 width=%2748%27 height=%2742%27 rx=%2710%27 fill=%27%231a1917%27/%3E%3Ccircle cx=%2723%27 cy=%2733%27 r=%276%27 fill=%27%23fcfbf8%27/%3E%3Ccircle cx=%2741%27 cy=%2733%27 r=%276%27 fill=%27%23fcfbf8%27/%3E%3Crect x=%2722%27 y=%2745%27 width=%2720%27 height=%274%27 rx=%272%27 fill=%27%23fcfbf8%27/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="./style.css?v=18" />
+  <link rel="stylesheet" href="./style.css?v=20" />
 </head>
 <body>
   <div class="page-wrap admin-wrap">
@@ -124,6 +124,25 @@
           </div>
         </div>
 
+        <form id="schedule-form" class="schedule-form" novalidate>
+          <fieldset class="schedule-fields" aria-label="전체 일정" disabled>
+            <div class="schedule-controls">
+              <div class="field">
+                <label for="schedule-start">전체 시작 시각</label>
+                <input type="time" id="schedule-start" required />
+              </div>
+              <div class="field">
+                <label for="schedule-count">회차 수</label>
+                <input type="number" id="schedule-count" min="0" max="1440" step="1" inputmode="numeric" required />
+              </div>
+              <button type="submit" class="btn-secondary" id="save-schedule-btn" disabled>일정 저장</button>
+            </div>
+            <p class="section-desc">새 회차는 마지막 회차가 끝난 10분 뒤, 같은 정원과 체험 시간으로 시작합니다. 회차를 줄이면 뒤에서부터 삭제됩니다.</p>
+            <p class="field-error" id="schedule-removal" aria-live="polite"></p>
+            <p class="slot-settings-status" id="schedule-status" role="status"></p>
+          </fieldset>
+        </form>
+
         <form id="slot-settings-form" novalidate>
           <fieldset class="slot-settings-fields" aria-labelledby="sec-slot-settings" disabled>
             <p class="slot-settings-bulk-title">모든 회차에 일괄 입력</p>
@@ -226,6 +245,6 @@
   </div>
 
   <script src="./shared.js?v=19"></script>
-  <script src="./admin.js?v=19"></script>
+  <script src="./admin.js?v=20"></script>
 </body>
 </html>
