@@ -27,6 +27,8 @@
   const receiptView = document.getElementById("receipt-view");
   const assignmentBoardView = document.getElementById("assignment-board-view");
   const metaDeadline = document.getElementById("meta-deadline");
+  const siteNotice = document.getElementById("site-notice");
+  const siteNoticeText = document.getElementById("site-notice-text");
 
   const form = document.getElementById("booth-form");
   const submitBtn = document.getElementById("submit-btn");
@@ -464,8 +466,12 @@
     const request = new AbortController();
     stateRequest = request;
     try {
-      const data = await apiFetch("/api/state", { signal: request.signal });
+      const { notice = "", ...data } = await apiFetch("/api/state", { signal: request.signal });
       if (request.signal.aborted) return;
+      if (siteNoticeText.textContent !== notice) {
+        siteNotice.classList.toggle("is-hidden", !notice);
+        siteNoticeText.textContent = notice;
+      }
       if (silent && JSON.stringify(data) === JSON.stringify(serverState)) return;
       serverState = data;
       renderPageState();

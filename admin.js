@@ -49,6 +49,12 @@
   const closeBtn = document.getElementById("close-btn");
   const reopenBtn = document.getElementById("reopen-btn");
 
+  const noticeForm = document.getElementById("notice-form");
+  const noticeInput = document.getElementById("notice-input");
+  const saveNoticeBtn = document.getElementById("save-notice-btn");
+  const noticeStatus = document.getElementById("notice-status");
+  let savingNotice = false;
+
   const adminSlotGrid = document.getElementById("admin-slot-grid");
   const slotOverviewCards = new Map();
   const clearSlotFilterBtn = document.getElementById("clear-slot-filter-btn");
@@ -131,6 +137,46 @@
     closeBtn.disabled = settings.isClosed;
     reopenBtn.disabled = !settings.isClosed;
   }
+
+  function refreshNoticeSaveButton() {
+    saveNoticeBtn.disabled = savingNotice || noticeInput.value.trim() === noticeInput.defaultValue;
+  }
+
+  function renderNoticeSection() {
+    noticeInput.disabled = false;
+    syncSavedValue(noticeInput, dashboard.notice || "");
+    refreshNoticeSaveButton();
+  }
+
+  noticeInput.addEventListener("input", () => {
+    noticeStatus.textContent = "";
+    refreshNoticeSaveButton();
+  });
+
+  noticeForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (saveNoticeBtn.disabled) return;
+    const draft = noticeInput.value;
+    savingNotice = true;
+    refreshNoticeSaveButton();
+    noticeStatus.textContent = "저장 중…";
+    try {
+      const { notice } = await adminFetch("/api/admin/notice", {
+        method: "PUT",
+        body: JSON.stringify({ notice: draft }),
+      });
+      dashboard.notice = notice;
+      dashboardRevision += 1;
+      if (noticeInput.value === draft) noticeInput.value = notice;
+      renderNoticeSection();
+      noticeStatus.textContent = notice ? "공지를 저장했습니다." : "공지를 내렸습니다.";
+    } catch (err) {
+      noticeStatus.textContent = err.message;
+    } finally {
+      savingNotice = false;
+      refreshNoticeSaveButton();
+    }
+  });
 
   function renderSlotOverview() {
     for (const slot of dashboard.slots) {
@@ -545,6 +591,7 @@
     renderScheduleSettings();
     renderSlotSettings();
     populateSlotFilter();
+    renderNoticeSection();
     renderDeadlineSection();
     renderStats();
     renderSlotOverview();

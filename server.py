@@ -319,6 +319,10 @@ class DeadlineIn(BaseModel):
     deadline: str
 
 
+class NoticeIn(BaseModel):
+    notice: str
+
+
 class CapacitiesIn(BaseModel):
     capacities: dict
 
@@ -355,6 +359,7 @@ def api_get_state():
     with db_lock, conn:
         conn.execute("BEGIN")
         settings = load_settings_dict()
+        notice = get_setting("notice") or ""
         regs = load_all_registrations()
         teams_by_slot = group_registrations(regs)
         slots_out = current_slots(load_schedule(), teams_by_slot)
@@ -371,6 +376,7 @@ def api_get_state():
     return {
         "slots": slots_out,
         "settings": settings,
+        "notice": notice,
         "totalCount": len(regs),
         "board": board,
     }
@@ -606,6 +612,7 @@ def build_dashboard_payload() -> dict:
         "slots": slots,
         "schedule": {"startTime": schedule["startTime"], "revision": schedule["revision"]},
         "settings": settings,
+        "notice": get_setting("notice") or "",
         "registrations": registrations,
         "teams": roster,
     }
@@ -628,6 +635,17 @@ def api_admin_update_settings(
         set_setting("deadline", payload.deadline)
         conn.commit()
         return build_dashboard_payload()
+
+
+@app.put("/api/admin/notice")
+def api_admin_update_notice(
+    payload: NoticeIn, x_admin_token: Optional[str] = Header(default=None)
+):
+    require_admin(x_admin_token)
+    notice = payload.notice.strip()
+    with db_lock, conn:
+        set_setting("notice", notice or None)
+    return {"notice": notice}
 
 
 @app.put("/api/admin/capacities")
